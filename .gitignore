@@ -1,0 +1,33 @@
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Virtual environments
+.venv/
+venv/
+
+# IDE
+.idea/
+*.iml
+
+# Local data and model weights
+data/raw/*
+!data/raw/.gitkeep
+data/processed/*
+!data/processed/.gitkeep
+models/*
+!models/.gitkeep
+
+# Generated results (keep evidence you want to submit explicitly)
+results/*.json
+results/*.csv
+results/*.png
+results/*.mp4
+
+# Secrets / local keys
+*.key
+*.pem
+.env
