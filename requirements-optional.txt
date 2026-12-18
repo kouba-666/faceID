@@ -1,0 +1,3 @@
+# 成员 C：真实 CKKS 密态比对（若当前 Python 版本没有 wheel，请使用 Python 3.10/3.11 独立环境）
+tenseal>=0.3.15
+
