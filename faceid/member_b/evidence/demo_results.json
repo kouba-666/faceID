@@ -1,0 +1,174 @@
+{
+  "metadata": {
+    "member": "B",
+    "scheme": "1:1 声明式核验 + 同等替代通道",
+    "dataset": "synthetic-demo-embeddings",
+    "is_synthetic": true,
+    "warning": "合成演示结果仅用于验证成员 B 的流程与代码，不能作为正式实验结论。",
+    "seed": 20261215,
+    "threshold": 0.68,
+    "gray_zone_margin": 0.06
+  },
+  "scenario_results": {
+    "genuine_query": {
+      "claimed_user_id": "S01",
+      "sample_id": "S01-normal-1",
+      "condition": "normal",
+      "baseline_1toN": {
+        "predicted_user_id": "S01",
+        "top_score": 0.9426437040369474,
+        "accepted": true
+      },
+      "scheme_b_1to1": {
+        "claimed_user_id": "S01",
+        "score": 0.9426437040369474,
+        "granted": true,
+        "route": "face",
+        "reason": "1:1 核验通过",
+        "purpose": "door_access",
+        "uses_biometrics": true,
+        "required_steps": 1
+      }
+    },
+    "impostor_query": {
+      "claimed_user_id": "S01",
+      "sample_id": "X01-intruder-1",
+      "baseline_1toN": {
+        "predicted_user_id": "S04",
+        "top_score": 0.04552688811671153,
+        "accepted": false
+      },
+      "scheme_b_1to1": {
+        "claimed_user_id": "S01",
+        "score": 0.038980918117884275,
+        "granted": false,
+        "route": "face_denied",
+        "reason": "相似度不足，自动刷脸核验未通过",
+        "purpose": "door_access",
+        "uses_biometrics": true,
+        "required_steps": 1
+      }
+    },
+    "gray_zone_query": {
+      "claimed_user_id": "S01",
+      "target_similarity": 0.65,
+      "observed_similarity": 0.6500000000000001,
+      "scheme_b_1to1": {
+        "claimed_user_id": "S01",
+        "score": 0.6500000000000001,
+        "granted": false,
+        "route": "manual_review",
+        "reason": "低置信度灰区：不自动放行，转刷卡/人工复核",
+        "purpose": "door_access",
+        "uses_biometrics": true,
+        "required_steps": 1
+      }
+    }
+  },
+  "governance_audit": {
+    "checks": {
+      "face_1to1_granted": true,
+      "refusal_uses_alternative": true,
+      "manual_alternative_supported": true,
+      "equal_access_without_extra_steps": true,
+      "invalid_alternative_credential_denied": true,
+      "purpose_expansion_blocked": true
+    },
+    "all_passed": true,
+    "outcomes": {
+      "face": {
+        "claimed_user_id": "S01",
+        "score": 0.9426437040369474,
+        "granted": true,
+        "route": "face",
+        "reason": "1:1 核验通过",
+        "purpose": "door_access",
+        "uses_biometrics": true,
+        "required_steps": 1
+      },
+      "refusal": {
+        "claimed_user_id": "S01",
+        "score": null,
+        "granted": true,
+        "route": "card_or_manual",
+        "reason": "用户选择不刷脸，使用刷卡/人工替代通道",
+        "purpose": "door_access",
+        "uses_biometrics": false,
+        "required_steps": 1
+      },
+      "manual": {
+        "claimed_user_id": "S01",
+        "score": null,
+        "granted": true,
+        "route": "card_or_manual",
+        "reason": "用户选择不刷脸，使用刷卡/人工替代通道",
+        "purpose": "door_access",
+        "uses_biometrics": false,
+        "required_steps": 1
+      },
+      "invalid_card": {
+        "claimed_user_id": "S01",
+        "score": null,
+        "granted": false,
+        "route": "alternative_denied",
+        "reason": "校园卡/人工凭证校验未通过，不能放行",
+        "purpose": "door_access",
+        "uses_biometrics": false,
+        "required_steps": 1
+      },
+      "forbidden_purpose": {
+        "claimed_user_id": "S01",
+        "score": null,
+        "granted": false,
+        "route": "purpose_out_of_scope",
+        "reason": "处理目的 'attendance_tracking' 超出校园门禁通行范围，拒绝调用人脸核验",
+        "purpose": "attendance_tracking",
+        "uses_biometrics": false,
+        "required_steps": 0
+      }
+    }
+  },
+  "fairness_report": {
+    "overall": {
+      "task_success_rate": 1.0,
+      "balanced_accuracy": 1.0,
+      "far": 0.0,
+      "frr": 0.0,
+      "tar": 1.0,
+      "gray_zone_rate": 0.0
+    },
+    "by_condition": {
+      "low_quality": {
+        "samples": 12.0,
+        "accepted": 12.0,
+        "tar": 1.0,
+        "frr": 0.0,
+        "mean_score": 0.7129551140909592,
+        "min_score": 0.689671816995393
+      },
+      "normal": {
+        "samples": 12.0,
+        "accepted": 12.0,
+        "tar": 1.0,
+        "frr": 0.0,
+        "mean_score": 0.9454105880581875,
+        "min_score": 0.9426437040369474
+      }
+    },
+    "route_counts": {
+      "face": 24,
+      "face_denied": 4
+    },
+    "max_group_frr_gap": 0.0,
+    "normal_vs_low_quality_gap": 0.0,
+    "gray_zone_rate": 0.0
+  },
+  "checks": {
+    "baseline_identifies_genuine": true,
+    "scheme_b_accepts_genuine": true,
+    "scheme_b_denies_impostor": true,
+    "gray_zone_not_auto_granted": true,
+    "governance_checks_passed": true
+  },
+  "all_passed": true
+}
