@@ -210,6 +210,68 @@ with tabs[1]:
         else:
             st.write("当前无活动模板。点击上方“重新采集并签发新模板”恢复。")
 
+    # ---- 成员 A 新增：数据证据（对应任务书实操展示第 5 步）----
+    from faceid.similarity import cosine_similarity as _cos_sim
+
+    with st.expander("📊 数据证据：模板字节 / 跨密钥不可关联 / 准确率代价", expanded=False):
+        st.caption("以下数字来自当前演示数据，用于支撑报告中的方案比较。")
+
+        e1, e2, e3 = st.columns(3)
+        raw_bytes = int(ds.gallery[uid_a].nbytes)
+        tpl_bytes = (
+            int(engine.templates[uid_a].vector.nbytes) if active else raw_bytes // 2
+        )
+        e1.metric("明文模板字节", f"{raw_bytes} B")
+        e2.metric("可撤销模板字节", f"{tpl_bytes} B" if active else "—（已撤销）")
+        e3.metric("密钥字节", "32 B" if key_version else "0 B（已销毁）")
+
+        st.markdown("**跨密钥不可关联性**（同一原始特征用两把独立密钥投影）")
+        _key_a, _key_b = bytes([7]) * 32, bytes([19]) * 32
+        _ta = engine.transform(ds.gallery[uid_a], "link-test", _key_a, 1)
+        _tb = engine.transform(ds.gallery[uid_a], "link-test", _key_b, 1)
+        _cross = abs(_cos_sim(_ta, _tb))
+        _same = abs(
+            _cos_sim(
+                engine.transform(ds.gallery[uid_a], "link-test", _key_a, 1),
+                engine.transform(probe_a.embedding, "link-test", _key_a, 1),
+            )
+        )
+        c1, c2 = st.columns(2)
+        c1.metric("跨密钥相似度（应接近 0）", f"{_cross:.4f}")
+        c2.metric("同密钥相似度（应较高）", f"{_same:.4f}")
+        st.caption(
+            "跨密钥接近 0 说明旧模板与新模板无法关联；同密钥仍高说明模板保持可比对能力。"
+        )
+
+        st.markdown("**密钥销毁前后的核验结果**")
+        _archived_n = engine.archived_template_count(uid_a)
+        rows = [
+            {
+                "阶段": "当前状态",
+                "活动模板": "存在" if active else "已撤销",
+                "密钥版本": f"v{key_version}" if key_version else "已销毁",
+                "归档旧模板数": _archived_n,
+                "核验结果": "放行" if outcome_a.accepted else "拒绝",
+                "相似度": "—" if outcome_a.score is None else f"{outcome_a.score:.3f}",
+            }
+        ]
+        st.dataframe(rows, use_container_width=True, hide_index=True)
+        st.caption(
+            f"归档中仍有 {_archived_n} 份旧模板向量，但密钥销毁后系统无法重建投影，"
+            "旧模板永久失去比对能力——这正是方案 A 回应 PIPL 第 47 条删除权的机制。"
+        )
+
+        st.markdown("**准确率代价**")
+        st.caption(
+            "方案 A 把 512 维压到 256 维随机投影，会损失一部分信息，"
+            "因此 FAR/FRR 通常略差于明文基线。可在「⑤ 统一比较」页签查看同口径对比。"
+        )
+
+        st.info(
+            "⚠️ 局限声明：随机投影为教学级实现，不是生产级生物特征加密标准；"
+            "威胁模型不含模板被大规模窃取后的重建攻击。"
+        )
+
 # ---------------------------------------------------------------------------
 # Tab 3 B 1:1 核验与替代通道
 # ---------------------------------------------------------------------------
