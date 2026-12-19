@@ -101,7 +101,7 @@ faceID/
 
 - [ ] A：核对 LFW/CelebA 许可并接入真实公开数据与轻量人脸模型
 - [ ] B：补充真实场景的替代通道流程推演与公平性分组口径
-- [ ] C：在兼容 Python 环境安装 TenSEAL，跑真实 CKKS 并记录耗时/密文载荷
+- [x] C：在兼容 Python 环境安装 TenSEAL，跑真实 CKKS 并记录耗时/密文载荷（Python 3.11.18 + TenSEAL 0.3.18；证据见 `faceid/member_c/evidence/demo_results.json`，草稿见 `faceid/member_c/C_REPORT_DRAFT.md`）
 - [ ] 三人：把合成数据结果替换为正式实验结果，填入实验报告模板
 - [ ] 三人：录制各自 60–90 秒演示备份录像
 

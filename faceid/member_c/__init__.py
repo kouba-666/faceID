@@ -1,6 +1,8 @@
 """成员 C：CKKS 密态相似度计算与性能测试（密码计算层）。"""
 
 from .encrypted_match import (
+    CKKSClient,
+    CKKSServer,
     MatchArtifact,
     SimulationMatcher,
     TenSEALMatcher,
@@ -8,6 +10,8 @@ from .encrypted_match import (
 )
 
 __all__ = [
+    "CKKSClient",
+    "CKKSServer",
     "MatchArtifact",
     "SimulationMatcher",
     "TenSEALMatcher",
@@ -24,5 +28,3 @@ def get_matcher():
         except Exception as exc:  # pragma: no cover - 依赖具体安装环境
             return SimulationMatcher(reason=f"TenSEAL 初始化失败：{exc}")
     return SimulationMatcher(reason="当前 Python 环境未安装 TenSEAL（CKKS 不可用）")
-
-1111

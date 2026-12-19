@@ -1,0 +1,132 @@
+{
+  "metadata": {
+    "member": "C",
+    "scheme": "CKKS 密态相似度（服务端只算密文）",
+    "dataset": "synthetic-demo-embeddings",
+    "is_synthetic": true,
+    "warning": "合成演示结果仅用于验证成员 C 的实现与流程，不能作为正式实验结论；正式数据待成员 A 接入公开人脸数据与模型后重跑。",
+    "seed": 20261215,
+    "threshold": 0.68,
+    "embedding_dim": 512,
+    "python_version": "3.11.18",
+    "platform": "Windows-10-10.0.22631-SP0",
+    "backend": "TenSEAL-CKKS",
+    "is_secure_backend": true,
+    "tenseal_version": "0.3.18",
+    "ckks": {
+      "scheme": "CKKS",
+      "poly_modulus_degree": 8192,
+      "coeff_mod_bit_sizes": [
+        60,
+        40,
+        40,
+        60
+      ],
+      "global_scale_bits": 40
+    }
+  },
+  "scenario_results": {
+    "genuine_query": {
+      "user_id": "S01",
+      "sample_id": "S01-normal-1",
+      "condition": "normal",
+      "plaintext_score": 0.9426437040369474,
+      "ciphertext_score": 0.9426430155027415,
+      "abs_score_error": 6.885342058726707e-07,
+      "threshold": 0.68,
+      "decision": "accept",
+      "server_ms": 14.190700001563528,
+      "total_ms": 23.138500000641216,
+      "encrypt_ms": 7.734800001344411,
+      "decrypt_ms": 1.2038999993819743,
+      "template_ciphertext_bytes": 331677,
+      "query_ciphertext_bytes": 331629,
+      "score_ciphertext_bytes": 235131,
+      "ciphertext_preview_hex": "0a028004128c9f145ea11004030200008c0f05000000000028b52ffda0610006",
+      "backend": "TenSEAL-CKKS",
+      "is_secure": true,
+      "note": "真实 CKKS 密文比对；服务端上下文不含私钥，只做密文内积并返回密文分数。"
+    },
+    "impostor_query": {
+      "claimed_user_id": "S01",
+      "sample_id": "X01-intruder-1",
+      "plaintext_score": 0.038980918117884275,
+      "ciphertext_score": 0.038980137363549,
+      "abs_score_error": 7.807543352736368e-07,
+      "threshold": 0.68,
+      "decision": "reject",
+      "server_ms": 10.253099999317783,
+      "total_ms": 17.781900000045425
+    }
+  },
+  "key_boundary_audit": {
+    "client_has_secret_key": true,
+    "server_has_secret_key": false,
+    "server_can_decrypt_score": false,
+    "server_stored_template_count": 1,
+    "public_context_bytes": 35288361,
+    "ciphertext_vs_plaintext_size_ratio": 80.84814453125,
+    "server_template_ciphertext_bytes": 331154
+  },
+  "checks": {
+    "real_ckks_backend": true,
+    "client_has_secret_key": true,
+    "server_has_no_secret_key": true,
+    "server_cannot_decrypt_score": true,
+    "client_can_decrypt_score": true,
+    "server_only_stores_ciphertext": true,
+    "ciphertext_larger_than_plaintext": true,
+    "decisions_match_plaintext": true,
+    "score_error_within_tolerance": true,
+    "genuine_query_accepted": true,
+    "impostor_query_denied": true
+  },
+  "all_passed": true,
+  "aggregate_metrics": {
+    "n_genuine_probes": 24,
+    "n_intruder_probes": 4,
+    "task_success_rate": 1.0,
+    "far": 0.0,
+    "frr": 0.0,
+    "max_score_error_vs_plaintext": 1.0155287558655246e-06,
+    "mean_score_error_vs_plaintext": 7.704263711692855e-07,
+    "mean_server_ms": 10.606282142751818,
+    "mean_total_ms": 18.27081428583759,
+    "mean_encrypt_ms": 6.698182142957064,
+    "mean_decrypt_ms": 0.9621142856173849,
+    "template_ciphertext_bytes": 331448
+  },
+  "performance_steady_state": {
+    "measurement": "稳态单次查询：模板密文已注册，统计查询加密→服务端密态内积→终端解密",
+    "repeat_runs": 20,
+    "query_encrypt_ms": {
+      "mean": 3.4396149999338377,
+      "median": 3.3649000006334973,
+      "min": 3.109299999778159,
+      "max": 3.9491999996243976
+    },
+    "server_encrypted_dot_ms": {
+      "mean": 10.380919999897742,
+      "median": 10.253349999402417,
+      "min": 10.059500000352273,
+      "max": 11.031500000171945
+    },
+    "client_decrypt_ms": {
+      "mean": 0.9375100000397651,
+      "median": 0.9021500000017113,
+      "min": 0.8082999993348494,
+      "max": 1.2858000009146053
+    },
+    "end_to_end_ms": {
+      "mean": 14.762345000144705,
+      "median": 14.701800000693765,
+      "min": 14.137699999992037,
+      "max": 15.650199999072356
+    },
+    "template_ciphertext_bytes": 330939,
+    "query_ciphertext_bytes": 331082,
+    "score_ciphertext_bytes": 235155,
+    "client_public_context_bytes": 35288361,
+    "decrypted_score_of_bench_query": 0.9426429092146595
+  }
+}

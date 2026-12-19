@@ -303,6 +303,20 @@ with tabs[3]:
         k3.metric("端到端耗时", f"{artifact.total_ms:.4f} ms")
         k4.metric("密文载荷", f"{artifact.artifact_bytes} B" if artifact.artifact_bytes else "—")
 
+        if artifact.is_secure:
+            e1, e2, e3, e4 = st.columns(4)
+            e1.metric("查询密文载荷", f"{artifact.query_ciphertext_bytes} B")
+            e2.metric("分数密文载荷", f"{artifact.score_ciphertext_bytes} B")
+            e3.metric("终端加密耗时", f"{artifact.encrypt_ms:.4f} ms")
+            e4.metric("终端解密耗时", f"{artifact.decrypt_ms:.4f} ms")
+            if artifact.server_has_secret_key is False and artifact.server_can_decrypt is False:
+                st.success(
+                    "加密/解密边界核验通过：计算服务端上下文不含私钥，尝试解密分数密文失败，"
+                    "只返回密文分数；明文相似度只在终端侧解出。"
+                )
+            elif artifact.server_can_decrypt:
+                st.error("边界核验失败：服务端成功解密，说明上下文含私钥，密态保护不成立。")
+
         st.markdown("**服务器视角：它看到的只是密文预览**")
         preview = " ".join(f"{b:02x}" for b in artifact.preview_bytes)
         st.code(preview or "无", language="text")
@@ -310,7 +324,11 @@ with tabs[3]:
             st.success(artifact.note)
         else:
             st.error(artifact.note)
-        st.caption("理想威胁模型：终端/闸机负责加密与最终解密；计算服务端仅持有密文模板与密文查询，且不持有解密私钥。")
+        st.caption(
+            "威胁模型：闸机/终端（CKKSClient）持有含私钥的上下文，负责加密与最终解密；"
+            "计算服务端（CKKSServer）只加载去私钥的公开上下文 + 密文模板，只能对密文做内积。"
+            "未覆盖：终端自身被攻破、传输层需另配 TLS、活体检测与人脸模型偏差不在方案 C 范围内。"
+        )
 
 # ---------------------------------------------------------------------------
 # Tab 5 统一比较
