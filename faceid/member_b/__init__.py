@@ -24,3 +24,4 @@ __all__ = [
     "evaluate_governance_checks",
 ]
 
+print("Member B initialized.")
