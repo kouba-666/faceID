@@ -8,4 +8,3 @@ __all__ = [
     "TemplateRecord",
     "TemplateVerification",
 ]
-
