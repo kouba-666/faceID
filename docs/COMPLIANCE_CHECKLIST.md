@@ -94,11 +94,13 @@
 通过 onnxruntime 直接推理，输出 512 维 L2 归一化特征。
 
 - 权重来源：https://hf-mirror.com/public-data/insightface
-  （文件 `models/buffalo_l/w600k_r50.onnx`，约 166 MB，放在 `models/`，不入库）
+  （文件 `models/buffalo_l/w600k_r50.onnx`，174,383,860 字节，放在 `models/`，不入库）
+- 权重下载日期与校验：2026-12-19 下载，
+  SHA256 `4c06341c33c2ca1f86781dab0e829f88ad5b64be9fba56e56bc9ebdefc619e43`
 - 未使用 insightface 包的原因：它在 Windows 上没有预编译 wheel，需源码编译。
   LFW deepfunneled 是已对齐人脸，可跳过人脸检测直接跑识别模型。
 - **跳过了人脸检测**：真实门禁场景必须补人脸检测与活体检测，
-  这是本实验的局限，报告需写明。
+  这是本实验的局限，报告需写明（已写入 `A_REPORT_DRAFT.md` 第五节）。
 
 **环境要求**：onnxruntime 在 Python 3.14 上没有 wheel，
 本项目用 conda 建了 Python 3.11 独立环境（`faceid311`）运行。
@@ -108,11 +110,3 @@
 而人脸识别需要区分不同人的方向；LFW 是非约束人脸，
 方差最大的方向恰恰是姿态、光照等干扰。改用 ArcFace 后 AUC 0.98。
 `LFWPCAEmbedder` 仅作为对照实验保留在代码中，**不得用于产出报告指标**。
-
-### 7.6 待补证据（提交前完成）
-
-- [ ] 访问 LFW 官方页面截图，存到 `docs/evidence/`
-- [ ] 记录模型权重的下载日期与校验值
-- [ ] 补充人脸检测与活体检测的局限说明
-
-
