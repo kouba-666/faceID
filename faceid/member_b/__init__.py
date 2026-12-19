@@ -24,4 +24,4 @@ __all__ = [
     "evaluate_governance_checks",
 ]
 
-1
+print("Member B initialized.")
