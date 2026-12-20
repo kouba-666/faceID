@@ -3,7 +3,10 @@
 from .encrypted_match import (
     CKKSClient,
     CKKSServer,
+    CKKSResultError,
     MatchArtifact,
+    SCORE_ERROR_TOLERANCE,
+    SCORE_RANGE_TOLERANCE,
     SimulationMatcher,
     TenSEALMatcher,
     tenseal_available,
@@ -12,7 +15,10 @@ from .encrypted_match import (
 __all__ = [
     "CKKSClient",
     "CKKSServer",
+    "CKKSResultError",
     "MatchArtifact",
+    "SCORE_ERROR_TOLERANCE",
+    "SCORE_RANGE_TOLERANCE",
     "SimulationMatcher",
     "TenSEALMatcher",
     "tenseal_available",

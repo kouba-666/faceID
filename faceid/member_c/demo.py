@@ -14,7 +14,6 @@ import argparse
 import json
 import platform
 import sys
-import time
 from pathlib import Path
 from typing import Any
 
@@ -28,6 +27,7 @@ from .encrypted_match import (
     DEFAULT_COEFF_MOD_BIT_SIZES,
     DEFAULT_GLOBAL_SCALE_BITS,
     DEFAULT_POLY_MODULUS_DEGREE,
+    SCORE_ERROR_TOLERANCE,
 )
 
 
@@ -38,50 +38,53 @@ def _claimed_intruder_ids(identity_ids: tuple[str, ...], n: int) -> list[str]:
 
 
 def _summary_stats(values: list[float]) -> dict[str, float]:
+    """延迟统计。除均值/中位数外给出 p95/p99——门禁场景关心尾延迟而非均值。
+
+    样本量不足时 p99 会被少数极值主导，因此同时记录 ``n`` 供读者判断可信度。
+    """
     arr = np.asarray(values, dtype=float)
     return {
+        "n": int(arr.size),
         "mean": float(np.mean(arr)),
         "median": float(np.median(arr)),
+        "p95": float(np.percentile(arr, 95)),
+        "p99": float(np.percentile(arr, 99)),
         "min": float(np.min(arr)),
         "max": float(np.max(arr)),
     }
 
 
 def _steady_state_benchmark(matcher: Any, template_vec: np.ndarray, query_vec: np.ndarray, repeats: int) -> dict[str, Any]:
-    """稳态单次查询：模板密文已入库，只计「查询加密 → 服务端密文内积 → 终端解密」。"""
-    client = matcher.client
-    server = matcher.server
+    """稳态单次查询：模板密文已入库，只计「查询加密 → 服务端密文内积 → 终端解密」。
 
-    template_ct = client.encrypt(template_vec)
-    server.register_template("bench", template_ct)
+    直接走 ``enroll`` / ``verify``：模板只加密一次并登记进服务端密文库，之后每次
+    ``verify`` 都从密文库取回模板密文，因此耗时口径与真实门禁流程一致，也避免
+    「声称模板已入库、实际每次重新加密」造成的虚高。
+    """
+    # 计数取本基准内的增量：matcher 上的计数是整个演示流程的累计值，
+    # 直接读会把前面各身份的注册也算进来，误导「模板只加密一次」的结论。
+    # 快照必须在 enroll 之前，否则模板加密那一次会被漏掉。
+    encrypt_before = int(matcher.template_encrypt_count)
+    verify_before = int(matcher.verify_count)
+
+    matcher.enroll("bench", template_vec)
+    # 真正从服务端密文库取回模板密文，而不是复用本地变量
+    template_ct = matcher.server.templates["bench"]
 
     # 预热一次，排除首次调用抖动
-    warm_ct = client.encrypt(query_vec)
-    warm_score_ct, _ = server.encrypted_dot(template_ct, warm_ct)
-    _ = client.decrypt_score(warm_score_ct)
+    matcher.verify("bench", query_vec, check_boundary=False)
 
     enc_ms: list[float] = []
     server_ms: list[float] = []
     dec_ms: list[float] = []
     e2e_ms: list[float] = []
-    last_query_ct = b""
-    last_score_ct = b""
-    score = 0.0
+    last = None
     for _ in range(repeats):
-        t0 = time.perf_counter()
-        query_ct = client.encrypt(query_vec)
-        t1 = time.perf_counter()
-        score_ct, s_ms = server.encrypted_dot(template_ct, query_ct)
-        t2 = time.perf_counter()
-        score = client.decrypt_score(score_ct)
-        t3 = time.perf_counter()
-
-        enc_ms.append((t1 - t0) * 1000.0)
-        server_ms.append(s_ms)
-        dec_ms.append((t3 - t2) * 1000.0)
-        e2e_ms.append((t3 - t0) * 1000.0)
-        last_query_ct = query_ct
-        last_score_ct = score_ct
+        last = matcher.verify("bench", query_vec, check_boundary=False)
+        enc_ms.append(last.encrypt_ms)
+        server_ms.append(last.server_ms)
+        dec_ms.append(last.decrypt_ms)
+        e2e_ms.append(last.total_ms)
 
     return {
         "measurement": "稳态单次查询：模板密文已注册，统计查询加密→服务端密态内积→终端解密",
@@ -91,17 +94,20 @@ def _steady_state_benchmark(matcher: Any, template_vec: np.ndarray, query_vec: n
         "client_decrypt_ms": _summary_stats(dec_ms),
         "end_to_end_ms": _summary_stats(e2e_ms),
         "template_ciphertext_bytes": len(template_ct),
-        "query_ciphertext_bytes": len(last_query_ct),
-        "score_ciphertext_bytes": len(last_score_ct),
-        "client_public_context_bytes": int(server.context_bytes),
-        "decrypted_score_of_bench_query": float(score),
+        "query_ciphertext_bytes": int(last.query_ciphertext_bytes),
+        "score_ciphertext_bytes": int(last.score_ciphertext_bytes),
+        "client_public_context_bytes": int(matcher.server.context_bytes),
+        "decrypted_score_of_bench_query": float(last.score),
+        "template_encrypt_count": int(matcher.template_encrypt_count - encrypt_before),
+        "verify_count": int(matcher.verify_count - verify_before),
+        "count_scope": "本稳态基准内的增量（1 次注册 + 1 次预热 + repeats 次核验）",
     }
 
 
 def run_demo_audit(
     seed: int = DEMO_SEED,
     threshold: float = DEFAULT_THRESHOLD,
-    repeats: int = 20,
+    repeats: int = 100,
 ) -> dict[str, Any]:
     """运行成员 C 的一整套可复现演示，并返回 JSON 可序列化字典。"""
     ds = build_demo_dataset(seed=seed)
@@ -188,6 +194,7 @@ def run_demo_audit(
         "public_context_bytes": None,
         "ciphertext_vs_plaintext_size_ratio": None,
         "server_template_ciphertext_bytes": None,
+        "whitebox_audit": None,
     }
     checks: dict[str, bool] = {
         "real_ckks_backend": secure,
@@ -207,6 +214,8 @@ def run_demo_audit(
             cosine_similarity(ds.gallery[uid], genuine_probe.embedding)
         )
         server_stored = server.register_template(uid, template_ct)
+        # 白盒审计：逐属性确认服务端对象自身不含任何明文特征
+        audit = server.audit_no_plaintext(embedding_dim=EMBEDDING_DIM)
 
         boundary = {
             "client_has_secret_key": bool(client.has_secret_key),
@@ -216,14 +225,16 @@ def run_demo_audit(
             "public_context_bytes": int(server.context_bytes),
             "ciphertext_vs_plaintext_size_ratio": float(len(template_ct) / plaintext_bytes),
             "server_template_ciphertext_bytes": int(server_stored),
+            "whitebox_audit": audit,
         }
         checks.update(
             {
                 "client_has_secret_key": bool(client.has_secret_key),
                 "server_has_no_secret_key": not bool(server.has_secret_key),
                 "server_cannot_decrypt_score": not bool(server_can_decrypt),
-                "client_can_decrypt_score": abs(client_decoded - client_reference) < 1e-2,
-                "server_only_stores_ciphertext": int(server_stored) >= 1024 * 32,
+                "client_can_decrypt_score": abs(client_decoded - client_reference)
+                < SCORE_ERROR_TOLERANCE,
+                "server_holds_no_plaintext": not audit["contains_plaintext"],
                 "ciphertext_larger_than_plaintext": bool(len(template_ct) > plaintext_bytes),
             }
         )
@@ -234,7 +245,7 @@ def run_demo_audit(
                 "server_has_no_secret_key": False,
                 "server_cannot_decrypt_score": False,
                 "client_can_decrypt_score": False,
-                "server_only_stores_ciphertext": False,
+                "server_holds_no_plaintext": False,
                 "ciphertext_larger_than_plaintext": False,
             }
         )
@@ -242,7 +253,7 @@ def run_demo_audit(
     checks.update(
         {
             "decisions_match_plaintext": bool(decisions_match_plaintext),
-            "score_error_within_tolerance": bool(max_error < 1e-2),
+            "score_error_within_tolerance": bool(max_error < SCORE_ERROR_TOLERANCE),
             "genuine_query_accepted": bool(genuine_artifact.score >= threshold),
             "impostor_query_denied": bool(intruder_artifact.score < threshold),
         }
@@ -266,7 +277,9 @@ def run_demo_audit(
             "scheme": "CKKS",
             "poly_modulus_degree": int(getattr(matcher, "poly_modulus_degree", DEFAULT_POLY_MODULUS_DEGREE)),
             "coeff_mod_bit_sizes": list(getattr(matcher.client, "coeff_mod_bit_sizes", DEFAULT_COEFF_MOD_BIT_SIZES)),
-            "global_scale_bits": DEFAULT_GLOBAL_SCALE_BITS,
+            "global_scale_bits": int(
+                getattr(matcher.client, "global_scale_bits", DEFAULT_GLOBAL_SCALE_BITS)
+            ),
         }
 
     result: dict[str, Any] = {
@@ -375,7 +388,7 @@ def _print_human_summary(result: dict[str, Any]) -> None:
         "server_has_no_secret_key": "服务端上下文不含私钥",
         "server_cannot_decrypt_score": "服务端尝试解密失败",
         "client_can_decrypt_score": "客户端可用私钥解出分数",
-        "server_only_stores_ciphertext": "服务端只保存密文模板",
+        "server_holds_no_plaintext": "白盒审计：服务端对象不含任何明文特征",
         "ciphertext_larger_than_plaintext": "密文体积远大于明文特征",
         "decisions_match_plaintext": "密态决策与明文阈值决策一致",
         "score_error_within_tolerance": "密态分数误差在容差内",
@@ -390,19 +403,50 @@ def _print_human_summary(result: dict[str, Any]) -> None:
             f"  公开上下文（含计算密钥）约 {boundary['public_context_bytes'] / (1024 * 1024):.1f} MB；"
             f"密文/明文体积比约 {boundary['ciphertext_vs_plaintext_size_ratio']:.1f}×"
         )
+    audit = boundary.get("whitebox_audit")
+    if audit:
+        print(f"  白盒审计对象 {audit['audited_object']}，共 {len(audit['attributes'])} 个属性：")
+        for item in audit["attributes"]:
+            detail = ""
+            if "entries" in item:
+                detail = f"（{item['entries']} 条，值类型 {item['value_types']}）"
+            elif "has_secret_key" in item:
+                detail = f"（含私钥：{item['has_secret_key']}）"
+            elif "value" in item:
+                detail = f"= {item['value']}"
+            print(f"    - {item['name']}: {item['type']}{detail}")
+        if audit["plaintext_findings"]:
+            print("  审计发现疑似明文：")
+            for finding in audit["plaintext_findings"]:
+                print(f"    ! {finding}")
+        else:
+            print("  审计结论：未发现任何明文特征")
     print()
 
     perf = result["performance_steady_state"]
     print("[3] 性能三指标（稳态单次查询，模板密文已入库）：")
     if meta["is_secure_backend"] and "server_encrypted_dot_ms" in perf:
-        print(f"  服务端密文内积耗时：{perf['server_encrypted_dot_ms']['mean']:.2f} ms（中位数 {perf['server_encrypted_dot_ms']['median']:.2f} ms）")
-        print(f"  端到端耗时：{perf['end_to_end_ms']['mean']:.2f} ms（中位数 {perf['end_to_end_ms']['median']:.2f} ms）")
+        srv = perf["server_encrypted_dot_ms"]
+        e2e = perf["end_to_end_ms"]
+        print(
+            f"  服务端密文内积耗时：均值 {srv['mean']:.2f} ms ｜ 中位数 {srv['median']:.2f} ms "
+            f"｜ p95 {srv['p95']:.2f} ms ｜ p99 {srv['p99']:.2f} ms"
+        )
+        print(
+            f"  端到端耗时：均值 {e2e['mean']:.2f} ms ｜ 中位数 {e2e['median']:.2f} ms "
+            f"｜ p95 {e2e['p95']:.2f} ms ｜ p99 {e2e['p99']:.2f} ms"
+        )
         print(
             f"  密文载荷：模板 {perf['template_ciphertext_bytes']} B ｜ 查询 {perf['query_ciphertext_bytes']} B "
             f"｜ 分数密文 {perf['score_ciphertext_bytes']} B"
         )
         print(
-            f"  其中查询加密 {perf['query_encrypt_ms']['mean']:.2f} ms ｜ 客户端解密 {perf['client_decrypt_ms']['mean']:.2f} ms ｜ 重复 {perf['repeat_runs']} 次"
+            f"  其中查询加密 {perf['query_encrypt_ms']['mean']:.2f} ms ｜ 客户端解密 {perf['client_decrypt_ms']['mean']:.2f} ms "
+            f"｜ 重复 {perf['repeat_runs']} 次"
+        )
+        print(
+            f"  模板密文加密 {perf.get('template_encrypt_count', 0)} 次 / 核验 {perf.get('verify_count', 0)} 次"
+            "（注册一次、复用多次）"
         )
     else:
         print(f"  当前为模拟器后端：{perf.get('note', 'TenSEAL 不可用')}")
@@ -426,7 +470,12 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="成员 C 方案演示与边界自检")
     parser.add_argument("--json", action="store_true", help="只输出 JSON")
     parser.add_argument("--output", type=Path, help="可选：把 JSON 结果写入文件")
-    parser.add_argument("--repeats", type=int, default=20, help="稳态性能基准重复次数")
+    parser.add_argument(
+        "--repeats",
+        type=int,
+        default=100,
+        help="稳态性能基准重复次数（默认 100，使 p95/p99 有足够样本支撑）",
+    )
     return parser
 
 

@@ -1,0 +1,129 @@
+{
+  "experiment": "A + C 组合方案：可撤销模板（256 维）× CKKS 密态比对",
+  "metadata": {
+    "dataset": "synthetic-demo-embeddings",
+    "is_synthetic": true,
+    "warning": "合成数据仅用于验证组合流程与边界，不能当作正式实验结论。",
+    "threshold": 0.68,
+    "embedding_dim": 512,
+    "template_dim": 256,
+    "n_identities": 6,
+    "n_genuine_probes": 24,
+    "n_intruder_probes": 4,
+    "backend": "TenSEAL-CKKS"
+  },
+  "schemes": {
+    "baseline_plaintext_512": {
+      "n_genuine": 24,
+      "n_impostor": 4,
+      "far": 0.0,
+      "frr": 0.0,
+      "genuine_mean": 0.8291828510745733,
+      "genuine_min": 0.6896718169953929,
+      "impostor_mean": -0.004521830279165868,
+      "impostor_max": 0.038980918117884275
+    },
+    "scheme_a_cancelable_256": {
+      "n_genuine": 24,
+      "n_impostor": 4,
+      "far": 0.0,
+      "frr": 0.08333333333333333,
+      "genuine_mean": 0.8295106236043606,
+      "genuine_min": 0.6533506380881432,
+      "impostor_mean": 0.013263885092032072,
+      "impostor_max": 0.04197675758312788
+    },
+    "combo_a_plus_c_256_encrypted": {
+      "n_genuine": 24,
+      "n_impostor": 4,
+      "far": 0.0,
+      "frr": 0.08333333333333333,
+      "genuine_mean": 0.8295102452128175,
+      "genuine_min": 0.6533503637624725,
+      "impostor_mean": 0.013263375189151484,
+      "impostor_max": 0.04197627360579818
+    }
+  },
+  "accuracy_attribution": {
+    "frr_baseline": 0.0,
+    "frr_scheme_a": 0.08333333333333333,
+    "frr_combo": 0.08333333333333333,
+    "frr_added_by_encryption": 0.0,
+    "conclusion": "组合方案的 FRR 与方案 A 单独完全一致，说明 512→256 随机投影的准确率代价全部来自方案 A；密态比对本身不引入额外识别误差（最大分数误差见 max_score_error_vs_plaintext，约 1e-6 量级）。"
+  },
+  "ciphertext_size_vs_dimension": {
+    "plaintext_512_bytes": 4096,
+    "plaintext_256_bytes": 2048,
+    "ciphertext_512_bytes": 331574,
+    "ciphertext_256_bytes": 331618,
+    "difference_bytes": 44,
+    "conclusion": "256 维与 512 维的密文体积几乎相同（差异仅数百字节，属序列化长度字段波动），因为 CKKS 密文体积由 poly_modulus_degree 与模数链决定、与向量维度无关。这意味着方案 A 的模板压缩无法降低密态存储成本——A+C 组合的存储开销由 C 的CKKS 参数主导。"
+  },
+  "encrypted_vs_plaintext": {
+    "max_score_error_vs_plaintext": 5.615702348069074e-07,
+    "tolerance": 0.0001,
+    "decisions_match_plaintext": true,
+    "template_encrypt_count": 6,
+    "verify_count": 129,
+    "n_identities_enrolled": 6
+  },
+  "performance": {
+    "measurement": "稳态单次核验：A 投影 256 维查询 → 加密 → 服务端密态内积 → 终端解密",
+    "repeat_runs": 100,
+    "server_encrypted_dot_ms": {
+      "n": 100,
+      "mean": 9.20306400010304,
+      "median": 9.068449999176664,
+      "p95": 10.289934999673278,
+      "p99": 10.859357001536411,
+      "min": 8.836999997583916,
+      "max": 11.181800000485964
+    },
+    "end_to_end_ms": {
+      "n": 100,
+      "mean": 13.293271000111417,
+      "median": 13.209799999458482,
+      "p95": 14.365979997819522,
+      "p99": 15.297733999541382,
+      "min": 12.620899997273227,
+      "max": 16.013899999961723
+    },
+    "query_encrypt_ms": {
+      "n": 100,
+      "mean": 3.2745340003384626,
+      "median": 3.2298000005539507,
+      "p95": 3.755374999855121,
+      "p99": 3.9524800012077326,
+      "min": 2.8033999988110736,
+      "max": 4.019799998786766
+    },
+    "client_decrypt_ms": {
+      "n": 100,
+      "mean": 0.8137280000664759,
+      "median": 0.7990000012796372,
+      "p95": 0.8875000008629284,
+      "p99": 1.0988229994472931,
+      "min": 0.7587999971292447,
+      "max": 1.1010999987774994
+    }
+  },
+  "revocation": {
+    "score_before_revocation": 0.9482083730591514,
+    "a_verify_status_after_revocation": "revoked",
+    "ciphertext_still_on_server_after_revocation": true,
+    "leaked_ciphertext_decrypts_to_dim": 256,
+    "original_embedding_dim": 512,
+    "leaked_plaintext_recovers_original_embedding": false,
+    "old_vs_new_template_similarity": 0.06277172848562221,
+    "cross_version_score": 0.08266069398944913,
+    "cross_version_passes_threshold": false,
+    "note": "撤销后攻击者即使同时持有密文模板与 C 的私钥，也只能解出 A 投影后的 256 维向量，无法还原 512 维原始特征；且因 A 的投影密钥已销毁，无法把新采集的人脸投影到旧模板所在空间，因此旧模板失去比对能力。密态不削弱 A 的可撤销性。"
+  },
+  "conclusions": [
+    "C 可以直接加密 A 的 256 维可撤销模板，密态流程与 512 维完全一致，无需改动 C 的实现。",
+    "组合方案的 FRR 与方案 A 单独相同：投影带来的准确率代价来自 A，密态比对不引入额外误差。",
+    "密文体积与向量维度无关，256 维密文仍约 331 KB——A 的模板压缩不能降低密态存储成本。",
+    "A 的可撤销性在密态下保持：销毁 A 的密钥后，即使攻击者同时持有密文模板与 C 的私钥，也只能得到 256 维投影向量，无法还原 512 维原始特征，也无法把新人脸投影到旧模板空间。",
+    "组合方案需要终端同时持有 A 的投影密钥与 C 的私钥，密钥管理复杂度高于任一单独方案。"
+  ]
+}

@@ -351,7 +351,11 @@ with tabs[3]:
     )
     probe_c = probes_c[probe_c_id]
 
-    if st.button("🔐 在密态上计算相似度", type="primary", key="c_run"):
+    if st.button(
+        "🔐 在密态上计算相似度" if matcher.is_secure else "▶️ 用模拟器计算明文相似度",
+        type="primary",
+        key="c_run",
+    ):
         artifact = matcher.compare(ds.gallery[uid_c], probe_c.embedding)
         st.session_state["c_artifact"] = artifact
         st.session_state["c_pair"] = f"{uid_c} ↔ {probe_c.sample_id}"
@@ -361,9 +365,15 @@ with tabs[3]:
         st.caption(f"本次比对：{st.session_state.get('c_pair')}")
         k1, k2, k3, k4 = st.columns(4)
         k1.metric("解密后的相似度", f"{artifact.score:.4f}")
-        k2.metric("服务端密文内积耗时", f"{artifact.server_ms:.4f} ms")
-        k3.metric("端到端耗时", f"{artifact.total_ms:.4f} ms")
-        k4.metric("密文载荷", f"{artifact.artifact_bytes} B" if artifact.artifact_bytes else "—")
+        if artifact.is_secure:
+            k2.metric("服务端密文内积耗时", f"{artifact.server_ms:.4f} ms")
+            k3.metric("端到端耗时", f"{artifact.total_ms:.4f} ms")
+            k4.metric("密文载荷", f"{artifact.artifact_bytes} B")
+        else:
+            # 模拟器下没有密态内积，也没有密文；沿用密态标签会误导现场观众
+            k2.metric("本地明文比对耗时", f"{artifact.server_ms:.4f} ms")
+            k3.metric("密文载荷", "—（未加密）")
+            k4.metric("后端", "模拟器")
 
         if artifact.is_secure:
             e1, e2, e3, e4 = st.columns(4)
@@ -379,13 +389,20 @@ with tabs[3]:
             elif artifact.server_can_decrypt:
                 st.error("边界核验失败：服务端成功解密，说明上下文含私钥，密态保护不成立。")
 
-        st.markdown("**服务器视角：它看到的只是密文预览**")
-        preview = " ".join(f"{b:02x}" for b in artifact.preview_bytes)
-        st.code(preview or "无", language="text")
         if artifact.is_secure:
+            st.markdown("**服务器视角：它看到的只是密文预览**")
+            preview = " ".join(f"{b:02x}" for b in artifact.preview_bytes)
+            st.code(preview or "无", language="text")
             st.success(artifact.note)
         else:
+            # 模拟器的 preview 是随机外观字节而非密文，绝不能放在「服务器视角」标题下展示，
+            # 否则现场会被当成密文证据。改为明确说明当前没有任何密文产生。
             st.error(artifact.note)
+            st.warning(
+                "当前后端为模拟器，**没有产生任何密文**，因此不展示「服务器视角」预览——"
+                "模拟器的预览字节只是随机外观，不具备任何加密含义。"
+                "安装 TenSEAL 后重新运行，才能看到真实的密文预览与边界核验结果。"
+            )
         st.caption(
             "威胁模型：闸机/终端（CKKSClient）持有含私钥的上下文，负责加密与最终解密；"
             "计算服务端（CKKSServer）只加载去私钥的公开上下文 + 密文模板，只能对密文做内积。"

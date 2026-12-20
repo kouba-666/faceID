@@ -313,9 +313,15 @@ def _evaluate_scheme_c(
             "avg_latency_ms": float(np.mean(server_times)),
             "total_roundtrip_ms": float(np.mean(total_times)),
             "template_bytes": int(np.mean(artifact_sizes)),
-            "operation": "客户端加密 + 服务端密文内积 + 客户端/闸机解密",
+            # 降级时不能沿用密态流程的描述，否则模拟器结果会被误读为加密证据
+            "operation": (
+                "客户端加密 + 服务端密文内积 + 客户端/闸机解密"
+                if matcher.is_secure
+                else "本地明文余弦（模拟器降级，未发生任何加密）"
+            ),
         },
-        "preview_hex": preview.hex(),
+        # 模拟器的 preview 是随机外观字节，不是密文；降级时不写入以免被当成密文样本
+        "preview_hex": preview.hex() if matcher.is_secure else "",
     }
 
 
