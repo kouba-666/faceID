@@ -72,7 +72,7 @@ faceID/
 ├─ tests/                       # 自动化测试
 ├─ docs/                        # 分工、接口、合规清单、报告映射
 ├─ data/                        # 数据目录（LFW 公开照片 lfw-deepfunneled 入库；processed 及其他 raw 不入库）
-├─ models/                      # 模型权重占位（不入库）
+├─ models/                      # 模型权重（ArcFace 167MB 分片入库，运行时自动拼接；其余不入库）
 └─ results/                     # 运行结果占位（生成文件不入库）
 ```
 

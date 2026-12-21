@@ -67,14 +67,21 @@ conda create -n faceid311 python=3.11 -y
 
 ### 2. ArcFace 权重（约 166 MB）
 
-从 `https://hf-mirror.com/public-data/insightface` 下载
-`models/buffalo_l/w600k_r50.onnx`，放到项目根目录的 `models/w600k_r50.onnx`。
+**无需下载**：权重已随仓库以 9 个 20MB 分片提交
+（`models/w600k_r50.onnx.part00` … `part08`，因超过 GitHub 单文件 100MB 上限）。
+首次运行 `python -m faceid.member_a` 时，`ensure_model_file()` 会自动按顺序拼接成
+`models/w600k_r50.onnx` 并校验 SHA256（`4c06341c…c619e43`，174,383,860 字节），
+之后直接复用。
+
+如需手动下载：`https://hf-mirror.com/public-data/insightface` 的
+`models/buffalo_l/w600k_r50.onnx` 放到 `models/w600k_r50.onnx` 即可。
 
 > 为什么不用 insightface 包：它在 Windows 上没有预编译 wheel，需要源码编译。
 > LFW deepfunneled 是已对齐人脸，可以跳过人脸检测，直接用 onnxruntime 跑识别模型。
 
-`data/raw/lfw-deepfunneled/` 照片已随仓库提交（无需下载，见 `docs/COMPLIANCE_CHECKLIST.md` 7.1）；
-`models/` 与 `data/raw/` 下的压缩包、CSV 仍被 `.gitignore` 排除，不会入库。
+`data/raw/lfw-deepfunneled/` 照片与 `models/*.part*` 分片已随仓库提交（见
+`docs/COMPLIANCE_CHECKLIST.md` 7.1、7.5）；`data/raw/` 下的压缩包、CSV 与
+`models/` 下的完整 onnx 仍被 `.gitignore` 排除，不会入库。
 
 ## 防泄露设计（报告「验证依据」第 2 条）
 
