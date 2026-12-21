@@ -7,7 +7,23 @@
     "warning": "合成演示结果仅用于验证成员 B 的流程与代码，不能作为正式实验结论。",
     "seed": 20261215,
     "threshold": 0.68,
-    "gray_zone_margin": 0.06
+    "gray_zone_margin": 0.06,
+    "formal_data_replacement": "把 DemoDataset 替换为 A 提供的正式 gallery/probes 后重跑"
+  },
+  "scope": {
+    "search_mode": "1:1",
+    "registered_identities": 6,
+    "comparisons_per_request": 1,
+    "candidate_count": 1,
+    "candidate_source": "用户先声明的身份",
+    "full_library_search": false,
+    "purpose": "door_access",
+    "privacy_claim": "流程层降低身份检索范围；不等于模板加密或匿名化",
+    "registered_count": 6,
+    "comparisons_in_1n": 6,
+    "comparisons_in_1to1": 1,
+    "comparison_reduction_count": 5,
+    "comparison_reduction_ratio": 0.8333333333333334
   },
   "scenario_results": {
     "genuine_query": {
@@ -27,7 +43,13 @@
         "reason": "1:1 核验通过",
         "purpose": "door_access",
         "uses_biometrics": true,
-        "required_steps": 1
+        "required_steps": 1,
+        "decision_code": "FACE_ACCEPTED",
+        "confidence_band": "high",
+        "next_action": "open_gate",
+        "comparison_scope": "1:1",
+        "candidate_count": 1,
+        "audit_event_id": "598203e3e700c070"
       }
     },
     "impostor_query": {
@@ -46,7 +68,13 @@
         "reason": "相似度不足，自动刷脸核验未通过",
         "purpose": "door_access",
         "uses_biometrics": true,
-        "required_steps": 1
+        "required_steps": 1,
+        "decision_code": "FACE_REJECTED",
+        "confidence_band": "low",
+        "next_action": "try_alternative_or_contact_staff",
+        "comparison_scope": "1:1",
+        "candidate_count": 1,
+        "audit_event_id": "413b8bd97a7eb0de"
       }
     },
     "gray_zone_query": {
@@ -61,7 +89,129 @@
         "reason": "低置信度灰区：不自动放行，转刷卡/人工复核",
         "purpose": "door_access",
         "uses_biometrics": true,
-        "required_steps": 1
+        "required_steps": 1,
+        "decision_code": "GRAY_ZONE_REVIEW",
+        "confidence_band": "gray",
+        "next_action": "use_alternative_or_manual_review",
+        "comparison_scope": "1:1",
+        "candidate_count": 1,
+        "audit_event_id": "22db871530ec954a"
+      },
+      "resolved_by_alternative": {
+        "claimed_user_id": "S01",
+        "score": null,
+        "granted": true,
+        "route": "card_or_manual",
+        "reason": "灰区结果已转人工/替代通道复核",
+        "purpose": "door_access",
+        "uses_biometrics": false,
+        "required_steps": 1,
+        "decision_code": "ALTERNATIVE_ACCEPTED",
+        "confidence_band": "not_scored",
+        "next_action": "open_gate",
+        "comparison_scope": "1:1",
+        "candidate_count": 1,
+        "audit_event_id": "9d6153b939713b49"
+      }
+    },
+    "refusal_and_alternatives": {
+      "card": {
+        "claimed_user_id": "S01",
+        "score": null,
+        "granted": true,
+        "route": "card_or_manual",
+        "reason": "用户选择不刷脸，使用刷卡/二维码替代通道；不采集人脸，通行权利与刷脸通道一致",
+        "purpose": "door_access",
+        "uses_biometrics": false,
+        "required_steps": 1,
+        "decision_code": "ALTERNATIVE_ACCEPTED",
+        "confidence_band": "not_scored",
+        "next_action": "open_gate",
+        "comparison_scope": "1:1",
+        "candidate_count": 1,
+        "audit_event_id": "d4667e0cebf91bd9"
+      },
+      "manual": {
+        "claimed_user_id": "S01",
+        "score": null,
+        "granted": true,
+        "route": "card_or_manual",
+        "reason": "用户选择不刷脸，使用人工替代通道；不采集人脸，通行权利与刷脸通道一致",
+        "purpose": "door_access",
+        "uses_biometrics": false,
+        "required_steps": 1,
+        "decision_code": "ALTERNATIVE_ACCEPTED",
+        "confidence_band": "not_scored",
+        "next_action": "open_gate",
+        "comparison_scope": "1:1",
+        "candidate_count": 1,
+        "audit_event_id": "1aedeaff073de5c3"
+      },
+      "invalid_card": {
+        "claimed_user_id": "S01",
+        "score": null,
+        "granted": false,
+        "route": "alternative_denied",
+        "reason": "校园卡/人工凭证校验未通过，不能放行",
+        "purpose": "door_access",
+        "uses_biometrics": false,
+        "required_steps": 1,
+        "decision_code": "ALTERNATIVE_REJECTED",
+        "confidence_band": "not_scored",
+        "next_action": "contact_staff_or_correct_request",
+        "comparison_scope": "1:1",
+        "candidate_count": 1,
+        "audit_event_id": "debd1b4324f04394"
+      }
+    },
+    "governance": {
+      "purpose_out_of_scope": {
+        "claimed_user_id": "S01",
+        "score": null,
+        "granted": false,
+        "route": "purpose_out_of_scope",
+        "reason": "处理目的 'attendance_tracking' 超出校园门禁通行范围，拒绝调用人脸核验",
+        "purpose": "attendance_tracking",
+        "uses_biometrics": false,
+        "required_steps": 0,
+        "decision_code": "PURPOSE_BLOCKED",
+        "confidence_band": "not_scored",
+        "next_action": "contact_staff_or_correct_request",
+        "comparison_scope": "1:1",
+        "candidate_count": 1,
+        "audit_event_id": "9053de248b7a6b7a"
+      },
+      "missing_separate_consent": {
+        "claimed_user_id": "S01",
+        "score": null,
+        "granted": false,
+        "route": "consent_required",
+        "reason": "缺少敏感个人信息单独同意，不能启动人脸核验",
+        "purpose": "door_access",
+        "uses_biometrics": false,
+        "required_steps": 0,
+        "decision_code": "CONSENT_REQUIRED",
+        "confidence_band": "not_scored",
+        "next_action": "contact_staff_or_correct_request",
+        "comparison_scope": "1:1",
+        "candidate_count": 1,
+        "audit_event_id": "f1ba2cbb66bb3af1"
+      },
+      "missing_notice": {
+        "claimed_user_id": "S01",
+        "score": null,
+        "granted": false,
+        "route": "notice_required",
+        "reason": "用户尚未确认门禁用途、必要性和替代通道说明",
+        "purpose": "door_access",
+        "uses_biometrics": false,
+        "required_steps": 0,
+        "decision_code": "NOTICE_REQUIRED",
+        "confidence_band": "not_scored",
+        "next_action": "contact_staff_or_correct_request",
+        "comparison_scope": "1:1",
+        "candidate_count": 1,
+        "audit_event_id": "2eef642e5f7174c3"
       }
     }
   },
@@ -72,7 +222,9 @@
       "manual_alternative_supported": true,
       "equal_access_without_extra_steps": true,
       "invalid_alternative_credential_denied": true,
-      "purpose_expansion_blocked": true
+      "purpose_expansion_blocked": true,
+      "separate_consent_missing_blocked": true,
+      "notice_missing_blocked": true
     },
     "all_passed": true,
     "outcomes": {
@@ -84,27 +236,45 @@
         "reason": "1:1 核验通过",
         "purpose": "door_access",
         "uses_biometrics": true,
-        "required_steps": 1
+        "required_steps": 1,
+        "decision_code": "FACE_ACCEPTED",
+        "confidence_band": "high",
+        "next_action": "open_gate",
+        "comparison_scope": "1:1",
+        "candidate_count": 1,
+        "audit_event_id": null
       },
       "refusal": {
         "claimed_user_id": "S01",
         "score": null,
         "granted": true,
         "route": "card_or_manual",
-        "reason": "用户选择不刷脸，使用刷卡/人工替代通道",
+        "reason": "用户选择不刷脸，使用刷卡/二维码替代通道；不采集人脸，通行权利与刷脸通道一致",
         "purpose": "door_access",
         "uses_biometrics": false,
-        "required_steps": 1
+        "required_steps": 1,
+        "decision_code": "ALTERNATIVE_ACCEPTED",
+        "confidence_band": "not_scored",
+        "next_action": "open_gate",
+        "comparison_scope": "1:1",
+        "candidate_count": 1,
+        "audit_event_id": null
       },
       "manual": {
         "claimed_user_id": "S01",
         "score": null,
         "granted": true,
         "route": "card_or_manual",
-        "reason": "用户选择不刷脸，使用刷卡/人工替代通道",
+        "reason": "用户选择不刷脸，使用人工替代通道；不采集人脸，通行权利与刷脸通道一致",
         "purpose": "door_access",
         "uses_biometrics": false,
-        "required_steps": 1
+        "required_steps": 1,
+        "decision_code": "ALTERNATIVE_ACCEPTED",
+        "confidence_band": "not_scored",
+        "next_action": "open_gate",
+        "comparison_scope": "1:1",
+        "candidate_count": 1,
+        "audit_event_id": null
       },
       "invalid_card": {
         "claimed_user_id": "S01",
@@ -114,7 +284,13 @@
         "reason": "校园卡/人工凭证校验未通过，不能放行",
         "purpose": "door_access",
         "uses_biometrics": false,
-        "required_steps": 1
+        "required_steps": 1,
+        "decision_code": "ALTERNATIVE_REJECTED",
+        "confidence_band": "not_scored",
+        "next_action": "contact_staff_or_correct_request",
+        "comparison_scope": "1:1",
+        "candidate_count": 1,
+        "audit_event_id": null
       },
       "forbidden_purpose": {
         "claimed_user_id": "S01",
@@ -124,7 +300,45 @@
         "reason": "处理目的 'attendance_tracking' 超出校园门禁通行范围，拒绝调用人脸核验",
         "purpose": "attendance_tracking",
         "uses_biometrics": false,
-        "required_steps": 0
+        "required_steps": 0,
+        "decision_code": "PURPOSE_BLOCKED",
+        "confidence_band": "not_scored",
+        "next_action": "contact_staff_or_correct_request",
+        "comparison_scope": "1:1",
+        "candidate_count": 1,
+        "audit_event_id": null
+      },
+      "missing_separate_consent": {
+        "claimed_user_id": "S01",
+        "score": null,
+        "granted": false,
+        "route": "consent_required",
+        "reason": "缺少敏感个人信息单独同意，不能启动人脸核验",
+        "purpose": "door_access",
+        "uses_biometrics": false,
+        "required_steps": 0,
+        "decision_code": "CONSENT_REQUIRED",
+        "confidence_band": "not_scored",
+        "next_action": "contact_staff_or_correct_request",
+        "comparison_scope": "1:1",
+        "candidate_count": 1,
+        "audit_event_id": null
+      },
+      "missing_notice": {
+        "claimed_user_id": "S01",
+        "score": null,
+        "granted": false,
+        "route": "notice_required",
+        "reason": "用户尚未确认门禁用途、必要性和替代通道说明",
+        "purpose": "door_access",
+        "uses_biometrics": false,
+        "required_steps": 0,
+        "decision_code": "NOTICE_REQUIRED",
+        "confidence_band": "not_scored",
+        "next_action": "contact_staff_or_correct_request",
+        "comparison_scope": "1:1",
+        "candidate_count": 1,
+        "audit_event_id": null
       }
     }
   },
@@ -163,11 +377,310 @@
     "normal_vs_low_quality_gap": 0.0,
     "gray_zone_rate": 0.0
   },
+  "threshold_calibration": {
+    "constraints": {
+      "max_far": 0.01,
+      "min_tar": 0.95
+    },
+    "points": [
+      {
+        "threshold": 0.55,
+        "task_success_rate": 1.0,
+        "balanced_accuracy": 1.0,
+        "far": 0.0,
+        "frr": 0.0,
+        "tar": 1.0,
+        "gray_zone_rate": 0.0,
+        "frr_gap": 0.0
+      },
+      {
+        "threshold": 0.6,
+        "task_success_rate": 1.0,
+        "balanced_accuracy": 1.0,
+        "far": 0.0,
+        "frr": 0.0,
+        "tar": 1.0,
+        "gray_zone_rate": 0.0,
+        "frr_gap": 0.0
+      },
+      {
+        "threshold": 0.65,
+        "task_success_rate": 1.0,
+        "balanced_accuracy": 1.0,
+        "far": 0.0,
+        "frr": 0.0,
+        "tar": 1.0,
+        "gray_zone_rate": 0.0,
+        "frr_gap": 0.0
+      },
+      {
+        "threshold": 0.68,
+        "task_success_rate": 1.0,
+        "balanced_accuracy": 1.0,
+        "far": 0.0,
+        "frr": 0.0,
+        "tar": 1.0,
+        "gray_zone_rate": 0.0,
+        "frr_gap": 0.0
+      },
+      {
+        "threshold": 0.7,
+        "task_success_rate": 0.9285714285714286,
+        "balanced_accuracy": 0.9583333333333333,
+        "far": 0.0,
+        "frr": 0.08333333333333337,
+        "tar": 0.9166666666666666,
+        "gray_zone_rate": 0.08333333333333333,
+        "frr_gap": 0.16666666666666663
+      },
+      {
+        "threshold": 0.75,
+        "task_success_rate": 0.5714285714285714,
+        "balanced_accuracy": 0.75,
+        "far": 0.0,
+        "frr": 0.5,
+        "tar": 0.5,
+        "gray_zone_rate": 0.4583333333333333,
+        "frr_gap": 1.0
+      },
+      {
+        "threshold": 0.8,
+        "task_success_rate": 0.5714285714285714,
+        "balanced_accuracy": 0.75,
+        "far": 0.0,
+        "frr": 0.5,
+        "tar": 0.5,
+        "gray_zone_rate": 0.0,
+        "frr_gap": 1.0
+      }
+    ],
+    "recommended_threshold": {
+      "threshold": 0.68,
+      "task_success_rate": 1.0,
+      "balanced_accuracy": 1.0,
+      "far": 0.0,
+      "frr": 0.0,
+      "tar": 1.0,
+      "gray_zone_rate": 0.0,
+      "frr_gap": 0.0
+    },
+    "note": "正式报告应在验证集上选择阈值，再锁定测试集；当前点来自合成演示。"
+  },
+  "policy_matrix": [
+    {
+      "场景": "正常刷脸",
+      "输入": "allow_face=True + 有效 query",
+      "决策": "进入 1:1 核验",
+      "路线": "face",
+      "生物信息处理": "是",
+      "核心控制": "目的限制、单独同意、告知确认"
+    },
+    {
+      "场景": "拒绝刷脸",
+      "输入": "allow_face=False",
+      "决策": "走刷卡/人工替代通道",
+      "路线": "card_or_manual",
+      "生物信息处理": "否",
+      "核心控制": "同等便利，不因拒绝刷脸降低通行权"
+    },
+    {
+      "场景": "低置信度",
+      "输入": "threshold-margin ≤ score < threshold",
+      "决策": "不自动放行，转人工/替代通道",
+      "路线": "manual_review",
+      "生物信息处理": "已发生比对",
+      "核心控制": "不把不确定模型输出直接变成自动决定"
+    },
+    {
+      "场景": "目的外调用",
+      "输入": "purpose != door_access",
+      "决策": "在比对前阻断",
+      "路线": "purpose_out_of_scope",
+      "生物信息处理": "否",
+      "核心控制": "目的限制，禁止扩展到考勤/行为管理"
+    },
+    {
+      "场景": "凭证无效",
+      "输入": "替代通道 credential_valid=False",
+      "决策": "拒绝",
+      "路线": "alternative_denied",
+      "生物信息处理": "否",
+      "核心控制": "便利通道不是安全绕过点"
+    }
+  ],
+  "audit": {
+    "summary": {
+      "total_events": 10,
+      "granted_events": 4,
+      "denied_events": 6,
+      "biometric_events": 3,
+      "non_biometric_events": 7,
+      "route_counts": {
+        "alternative_denied": 1,
+        "card_or_manual": 3,
+        "consent_required": 1,
+        "face": 1,
+        "face_denied": 1,
+        "manual_review": 1,
+        "notice_required": 1,
+        "purpose_out_of_scope": 1
+      }
+    },
+    "events": [
+      {
+        "event_id": "598203e3e700c070",
+        "created_at_utc": "2026-12-19T09:08:52+00:00",
+        "subject_token": "3f8b5eb4a0793864",
+        "purpose": "door_access",
+        "route": "face",
+        "granted": true,
+        "decision_code": "FACE_ACCEPTED",
+        "confidence_band": "high",
+        "uses_biometrics": true,
+        "required_steps": 1,
+        "score": 0.942644,
+        "reason": "1:1 核验通过"
+      },
+      {
+        "event_id": "413b8bd97a7eb0de",
+        "created_at_utc": "2026-12-19T09:08:52+00:00",
+        "subject_token": "3f8b5eb4a0793864",
+        "purpose": "door_access",
+        "route": "face_denied",
+        "granted": false,
+        "decision_code": "FACE_REJECTED",
+        "confidence_band": "low",
+        "uses_biometrics": true,
+        "required_steps": 1,
+        "score": 0.038981,
+        "reason": "相似度不足，自动刷脸核验未通过"
+      },
+      {
+        "event_id": "22db871530ec954a",
+        "created_at_utc": "2026-12-19T09:08:52+00:00",
+        "subject_token": "3f8b5eb4a0793864",
+        "purpose": "door_access",
+        "route": "manual_review",
+        "granted": false,
+        "decision_code": "GRAY_ZONE_REVIEW",
+        "confidence_band": "gray",
+        "uses_biometrics": true,
+        "required_steps": 1,
+        "score": 0.65,
+        "reason": "低置信度灰区：不自动放行，转刷卡/人工复核"
+      },
+      {
+        "event_id": "9d6153b939713b49",
+        "created_at_utc": "2026-12-19T09:08:52+00:00",
+        "subject_token": "3f8b5eb4a0793864",
+        "purpose": "door_access",
+        "route": "card_or_manual",
+        "granted": true,
+        "decision_code": "ALTERNATIVE_ACCEPTED",
+        "confidence_band": "not_scored",
+        "uses_biometrics": false,
+        "required_steps": 1,
+        "score": null,
+        "reason": "灰区结果已转人工/替代通道复核"
+      },
+      {
+        "event_id": "d4667e0cebf91bd9",
+        "created_at_utc": "2026-12-19T09:08:52+00:00",
+        "subject_token": "3f8b5eb4a0793864",
+        "purpose": "door_access",
+        "route": "card_or_manual",
+        "granted": true,
+        "decision_code": "ALTERNATIVE_ACCEPTED",
+        "confidence_band": "not_scored",
+        "uses_biometrics": false,
+        "required_steps": 1,
+        "score": null,
+        "reason": "用户选择不刷脸，使用刷卡/二维码替代通道；不采集人脸，通行权利与刷脸通道一致"
+      },
+      {
+        "event_id": "1aedeaff073de5c3",
+        "created_at_utc": "2026-12-19T09:08:52+00:00",
+        "subject_token": "3f8b5eb4a0793864",
+        "purpose": "door_access",
+        "route": "card_or_manual",
+        "granted": true,
+        "decision_code": "ALTERNATIVE_ACCEPTED",
+        "confidence_band": "not_scored",
+        "uses_biometrics": false,
+        "required_steps": 1,
+        "score": null,
+        "reason": "用户选择不刷脸，使用人工替代通道；不采集人脸，通行权利与刷脸通道一致"
+      },
+      {
+        "event_id": "debd1b4324f04394",
+        "created_at_utc": "2026-12-19T09:08:52+00:00",
+        "subject_token": "3f8b5eb4a0793864",
+        "purpose": "door_access",
+        "route": "alternative_denied",
+        "granted": false,
+        "decision_code": "ALTERNATIVE_REJECTED",
+        "confidence_band": "not_scored",
+        "uses_biometrics": false,
+        "required_steps": 1,
+        "score": null,
+        "reason": "校园卡/人工凭证校验未通过，不能放行"
+      },
+      {
+        "event_id": "9053de248b7a6b7a",
+        "created_at_utc": "2026-12-19T09:08:52+00:00",
+        "subject_token": "3f8b5eb4a0793864",
+        "purpose": "attendance_tracking",
+        "route": "purpose_out_of_scope",
+        "granted": false,
+        "decision_code": "PURPOSE_BLOCKED",
+        "confidence_band": "not_scored",
+        "uses_biometrics": false,
+        "required_steps": 0,
+        "score": null,
+        "reason": "处理目的 'attendance_tracking' 超出校园门禁通行范围，拒绝调用人脸核验"
+      },
+      {
+        "event_id": "f1ba2cbb66bb3af1",
+        "created_at_utc": "2026-12-19T09:08:52+00:00",
+        "subject_token": "3f8b5eb4a0793864",
+        "purpose": "door_access",
+        "route": "consent_required",
+        "granted": false,
+        "decision_code": "CONSENT_REQUIRED",
+        "confidence_band": "not_scored",
+        "uses_biometrics": false,
+        "required_steps": 0,
+        "score": null,
+        "reason": "缺少敏感个人信息单独同意，不能启动人脸核验"
+      },
+      {
+        "event_id": "2eef642e5f7174c3",
+        "created_at_utc": "2026-12-19T09:08:52+00:00",
+        "subject_token": "3f8b5eb4a0793864",
+        "purpose": "door_access",
+        "route": "notice_required",
+        "granted": false,
+        "decision_code": "NOTICE_REQUIRED",
+        "confidence_band": "not_scored",
+        "uses_biometrics": false,
+        "required_steps": 0,
+        "score": null,
+        "reason": "用户尚未确认门禁用途、必要性和替代通道说明"
+      }
+    ],
+    "privacy_note": "审计日志不保存原始图像、embedding 或完整身份号。"
+  },
   "checks": {
     "baseline_identifies_genuine": true,
     "scheme_b_accepts_genuine": true,
     "scheme_b_denies_impostor": true,
     "gray_zone_not_auto_granted": true,
+    "gray_zone_can_be_resolved": true,
+    "refusal_keeps_equal_access": true,
+    "invalid_alternative_denied": true,
+    "purpose_expansion_blocked": true,
+    "separate_consent_missing_blocked": true,
+    "notice_missing_blocked": true,
     "governance_checks_passed": true
   },
   "all_passed": true
