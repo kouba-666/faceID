@@ -16,6 +16,8 @@ venv/
 # Local data and model weights
 data/raw/*
 !data/raw/.gitkeep
+# LFW 公开照片入库用于复现（见 docs/COMPLIANCE_CHECKLIST.md 7.1）；压缩包与 CSV 仍不入库
+!data/raw/lfw-deepfunneled/
 data/processed/*
 !data/processed/.gitkeep
 models/*

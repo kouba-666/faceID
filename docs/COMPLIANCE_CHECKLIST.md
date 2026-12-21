@@ -62,7 +62,7 @@
 | 实际获取方式 | 官方站点在部分网络下不可达，改用 ModelScope 镜像下载 |
 | 镜像地址 | https://www.modelscope.cn/datasets/Composable/labeled_faces_in_the_wild |
 | 文件校验 | `LFW人脸数据集.zip`，SHA256 `fff0f15b1f848f0d834f8df58ca2e3273bda21e37bd9a895acf66de60521ba10`（已校验一致） |
-| 本地存放 | `data/raw/lfw-deepfunneled/`，已被 `.gitignore` 排除，不入库 |
+| 本地存放 | `data/raw/lfw-deepfunneled/`（13,233 张，143 MB），已随仓库提交供复现；`lfw_kaggle_mirror.zip` 与各 CSV 仍被 `.gitignore` 排除，不入库 |
 
 ### 7.2 许可核对要点
 
@@ -84,8 +84,9 @@
 - **不使用真实学生照片**：所有照片来自 LFW 公开人物，符合题目要求；
 - **真实姓名不外泄**：LFW 的身份目录名是真实姓名，`faceid/member_a/lfw_data.py`
   对外只暴露合成编号（S001…），真实姓名不写入任何输出文件、界面或报告；
-- **原始照片不入库**：`data/raw/` 与 `data/processed/` 均被 `.gitignore` 排除，
-  仓库只保留代码与说明；
+- **原始照片仅 LFW 公开集入库**：`data/raw/lfw-deepfunneled/`（LFW 公开人物照片，
+  声明用于研究目的，见 7.1）随仓库提交以便复现；`data/processed/`、压缩包与其他 raw 文件
+  仍被 `.gitignore` 排除。仓库内**不含任何真实学生照片**；
 - **演示界面只用合成编号**，符合第 6 节检查项。
 
 ### 7.5 特征提取器

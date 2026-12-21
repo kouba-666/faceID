@@ -1,6 +1,6 @@
 # 数据目录
 
-- `raw/`：原始公开图像，不入库。正式使用前必须在 `docs/COMPLIANCE_CHECKLIST.md` 记录许可条款和来源。
+- `raw/`：原始公开图像。`raw/lfw-deepfunneled/`（LFW 公开照片 13,233 张）已随仓库提交，供成员复现；压缩包、CSV 等其余 raw 文件不入库。来源与许可记录见 `docs/COMPLIANCE_CHECKLIST.md` 7.1。
 - `processed/`：特征向量、测试对、处理结果，不入库。
 - 当前脚手架默认在内存生成合成 embedding，仅用于验证代码与界面流程。
 - 题目明确要求：门禁题使用公开或合成人脸样例代替真实学生照片，不使用真实学生人脸数据。

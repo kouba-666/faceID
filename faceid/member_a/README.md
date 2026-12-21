@@ -73,7 +73,8 @@ conda create -n faceid311 python=3.11 -y
 > 为什么不用 insightface 包：它在 Windows 上没有预编译 wheel，需要源码编译。
 > LFW deepfunneled 是已对齐人脸，可以跳过人脸检测，直接用 onnxruntime 跑识别模型。
 
-`data/raw/` 与 `models/` 均已被 `.gitignore` 排除，不会入库。
+`data/raw/lfw-deepfunneled/` 照片已随仓库提交（无需下载，见 `docs/COMPLIANCE_CHECKLIST.md` 7.1）；
+`models/` 与 `data/raw/` 下的压缩包、CSV 仍被 `.gitignore` 排除，不会入库。
 
 ## 防泄露设计（报告「验证依据」第 2 条）
 

@@ -71,7 +71,7 @@ faceID/
 │  └─ member_c/encrypted_match.py  # CKKS 适配器 + 非加密模拟器
 ├─ tests/                       # 自动化测试
 ├─ docs/                        # 分工、接口、合规清单、报告映射
-├─ data/                        # 数据占位（原始数据与处理中间件不入库）
+├─ data/                        # 数据目录（LFW 公开照片 lfw-deepfunneled 入库；processed 及其他 raw 不入库）
 ├─ models/                      # 模型权重占位（不入库）
 └─ results/                     # 运行结果占位（生成文件不入库）
 ```
