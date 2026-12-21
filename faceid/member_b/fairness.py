@@ -1,4 +1,4 @@
-"""成员 B 的公平性指标与流程合规自检工具。"""
+"""成员 B 的公平性、阈值校准与治理自检工具。"""
 
 from __future__ import annotations
 
@@ -126,7 +126,7 @@ def evaluate_governance_checks(
     *,
     forbidden_purpose: str = "attendance_tracking",
 ) -> dict[str, Any]:
-    """验证 B 方案的几条关键规则是否被代码真正落实。"""
+    """验证 B 方案的关键规则是否被代码真正落实。"""
     face = verifier.verify_1to1(claimed_user_id, genuine_query_embedding)
     refusal = verifier.attempt(
         claimed_user_id, genuine_query_embedding, allow_face=False
@@ -148,6 +148,17 @@ def evaluate_governance_checks(
         genuine_query_embedding,
         allow_face=True,
         purpose=forbidden_purpose,
+    )
+    consent_denied = verifier.attempt(
+        claimed_user_id,
+        genuine_query_embedding,
+        require_separate_consent=True,
+        separate_consent=False,
+    )
+    notice_denied = verifier.attempt(
+        claimed_user_id,
+        genuine_query_embedding,
+        notice_acknowledged=False,
     )
 
     checks = {
@@ -173,6 +184,16 @@ def evaluate_governance_checks(
             and purpose_denied.route == "purpose_out_of_scope"
             and purpose_denied.uses_biometrics is False
         ),
+        "separate_consent_missing_blocked": bool(
+            not consent_denied.granted
+            and consent_denied.route == "consent_required"
+            and consent_denied.uses_biometrics is False
+        ),
+        "notice_missing_blocked": bool(
+            not notice_denied.granted
+            and notice_denied.route == "notice_required"
+            and notice_denied.uses_biometrics is False
+        ),
     }
     outcomes = {
         "face": asdict(face),
@@ -180,6 +201,85 @@ def evaluate_governance_checks(
         "manual": asdict(manual),
         "invalid_card": asdict(invalid_card),
         "forbidden_purpose": asdict(purpose_denied),
+        "missing_separate_consent": asdict(consent_denied),
+        "missing_notice": asdict(notice_denied),
     }
     return {"checks": checks, "all_passed": all(checks.values()), "outcomes": outcomes}
+
+
+def threshold_sweep(
+    templates: dict[str, np.ndarray],
+    probes: Sequence[Any],
+    intruder_probes: Sequence[Any],
+    claimed_intruder_ids: Sequence[str],
+    thresholds: Sequence[float],
+    *,
+    gray_zone_margin: float = 0.06,
+) -> list[dict[str, float]]:
+    """扫过多个阈值，避免报告里把 0.68 写成没有依据的“神奇阈值”。"""
+    points: list[dict[str, float]] = []
+    for threshold in thresholds:
+        verifier = GateVerifier(
+            templates,
+            threshold=float(threshold),
+            gray_zone_margin=gray_zone_margin,
+        )
+        report = evaluate_gate_verifier(
+            verifier,
+            probes,
+            intruder_probes,
+            claimed_intruder_ids,
+        )
+        points.append(
+            {
+                "threshold": float(threshold),
+                "task_success_rate": report.overall["task_success_rate"],
+                "balanced_accuracy": report.overall["balanced_accuracy"],
+                "far": report.overall["far"],
+                "frr": report.overall["frr"],
+                "tar": report.overall["tar"],
+                "gray_zone_rate": report.gray_zone_rate,
+                "frr_gap": report.max_group_frr_gap,
+            }
+        )
+    return points
+
+
+def choose_threshold(
+    points: Sequence[dict[str, float]],
+    *,
+    max_far: float = 0.01,
+    min_tar: float = 0.95,
+) -> dict[str, float] | None:
+    """在约束下选择 balanced_accuracy 最高的阈值；无可行点则返回 None。"""
+    feasible = [
+        point
+        for point in points
+        if point["far"] <= max_far and point["tar"] >= min_tar
+    ]
+    if not feasible:
+        return None
+    return max(
+        feasible,
+        key=lambda point: (
+            point["balanced_accuracy"],
+            -point["frr_gap"],
+            point["threshold"],
+        ),
+    )
+
+
+def scope_reduction(registered_count: int) -> dict[str, float | int]:
+    """量化 1:N -> 1:1 的检索范围变化。"""
+    if registered_count < 1:
+        raise ValueError("registered_count 必须至少为 1")
+    n = int(registered_count)
+    return {
+        "registered_count": n,
+        "comparisons_in_1n": n,
+        "comparisons_in_1to1": 1,
+        "comparison_reduction_count": n - 1,
+        "comparison_reduction_ratio": float((n - 1) / n),
+    }
+
 
