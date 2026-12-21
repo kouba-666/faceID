@@ -20,7 +20,9 @@ LFW 是非约束人脸（姿态、光照、遮挡变化大），方差最大的�
 - ArcFace 在 LFW 上的表现仍低于专门训练的 SOTA 模型；
 - 本项目跳过人脸检测（依赖 LFW deepfunneled 已对齐的前提），
   真实门禁场景需要先做人脸检测与活体检测；
-- 权重文件不随仓库分发，需按 README 自行下载。
+- 权重文件 167MB 超过 GitHub 单文件 100MB 限制，仓库以 20MB 分片
+  （`w600k_r50.onnx.part00`…`part08`）分发，首次运行时由
+  `ensure_model_file()` 自动拼接并校验 SHA256。
 
 环境要求
 --------
@@ -30,7 +32,10 @@ LFW 是非约束人脸（姿态、光照、遮挡变化大），方差最大的�
 
 from __future__ import annotations
 
+import hashlib
+import shutil
 from dataclasses import dataclass, field
+from pathlib import Path
 
 import numpy as np
 from PIL import Image
@@ -40,6 +45,57 @@ from ..similarity import normalize
 
 # 降采样尺寸：50x50 = 2500 维原始像素特征，PCA 后取 512 维
 DEFAULT_IMAGE_SIZE = 50
+
+# ArcFace R50 权重（InsightFace buffalo_l），大于 GitHub 100MB 单文件上限，
+# 因此以 20MB 分片随仓库分发：models/w600k_r50.onnx.part00 … part08
+MODEL_PATH = "models/w600k_r50.onnx"
+MODEL_SIZE = 174_383_860
+MODEL_SHA256 = "4c06341c33c2ca1f86781dab0e829f88ad5b64be9fba56e56bc9ebdefc619e43"
+
+
+def ensure_model_file(model_path: str | Path = MODEL_PATH) -> Path:
+    """确保 ArcFace 权重就位：缺失时用仓库里的分片自动拼接并校验 SHA256。
+
+    仓库分片命名规则：`<model_path>.part00`、`.part01` …（按文件名排序拼接）。
+    拼接先写到临时文件，校验通过后再原子替换，避免中途失败留下半截 onnx。
+    """
+    path = Path(model_path)
+    if path.is_file():
+        return path
+
+    parts = sorted(path.parent.glob(path.name + ".part*"))
+    if not parts:
+        raise FileNotFoundError(
+            f"找不到 ArcFace 权重：{path}，也没有分片文件 {path.name}.part*\n"
+            "请确认已完整拉取仓库（git pull / git lfs 无需），或从\n"
+            "https://hf-mirror.com/public-data/insightface 下载\n"
+            "models/buffalo_l/w600k_r50.onnx 并放到 models/ 目录"
+        )
+
+    tmp = path.with_name(path.name + ".assembling")
+    try:
+        with open(tmp, "wb") as out:
+            for part in parts:
+                with open(part, "rb") as src:
+                    shutil.copyfileobj(src, out, length=1024 * 1024)
+        size = tmp.stat().st_size
+        if size != MODEL_SIZE:
+            raise ValueError(
+                f"拼接后的模型大小不符：{size} != {MODEL_SIZE} 字节，分片可能缺失或损坏"
+            )
+        digest = hashlib.sha256()
+        with open(tmp, "rb") as f:
+            for chunk in iter(lambda: f.read(1024 * 1024), b""):
+                digest.update(chunk)
+        if digest.hexdigest() != MODEL_SHA256:
+            raise ValueError(
+                f"拼接后的模型 SHA256 不符：{digest.hexdigest()} != {MODEL_SHA256}"
+            )
+        tmp.replace(path)
+    finally:
+        if tmp.exists():
+            tmp.unlink(missing_ok=True)
+    return path
 
 
 def _to_pixel_vector(image: Image.Image, size: int) -> np.ndarray:
@@ -126,11 +182,12 @@ class ArcFaceEmbedder:
     实测在 LFW 上 AUC ≈ 0.98（PCA 白化只有 0.63），是本项目应使用的特征提取器。
 
     依赖：onnxruntime（需 Python 3.10/3.11，3.14 无 wheel）+ 权重文件。
-    权重获取：https://hf-mirror.com/public-data/insightface
-             文件路径 models/buffalo_l/w600k_r50.onnx（约 166 MB）
+    权重获取：仓库已带 20MB 分片（`w600k_r50.onnx.part00`…`part08`），
+             `ensure_model_file()` 首次运行自动拼接并校验 SHA256；
+             原始来源 https://hf-mirror.com/public-data/insightface
     """
 
-    model_path: str = "models/w600k_r50.onnx"
+    model_path: str = MODEL_PATH
     name: str = "arcface-r50-onnx"
     _session: object = field(default=None, init=False, repr=False)
     _input_name: str = field(default="", init=False, repr=False)
@@ -152,17 +209,9 @@ class ArcFaceEmbedder:
                 "请在 Python 3.10/3.11 环境中执行：pip install onnxruntime\n"
                 "（Python 3.14 没有 onnxruntime 的 wheel）"
             )
-        from pathlib import Path
-
         import onnxruntime as ort
 
-        path = Path(self.model_path)
-        if not path.is_file():
-            raise FileNotFoundError(
-                f"找不到 ArcFace 权重：{path}\n"
-                "请从 https://hf-mirror.com/public-data/insightface 下载\n"
-                "models/buffalo_l/w600k_r50.onnx 并放到 models/ 目录"
-            )
+        path = ensure_model_file(self.model_path)
         self._session = ort.InferenceSession(
             str(path), providers=["CPUExecutionProvider"]
         )

@@ -95,7 +95,10 @@
 通过 onnxruntime 直接推理，输出 512 维 L2 归一化特征。
 
 - 权重来源：https://hf-mirror.com/public-data/insightface
-  （文件 `models/buffalo_l/w600k_r50.onnx`，174,383,860 字节，放在 `models/`，不入库）
+  （文件 `models/buffalo_l/w600k_r50.onnx`，174,383,860 字节，SHA256
+  `4c06341c33c2ca1f86781dab0e829f88ad5b64be9fba56e56bc9ebdefc619e43`；超过 GitHub 单文件
+  100MB 上限，仓库以 9 个 20MB 分片 `models/w600k_r50.onnx.part00`…`part08` 提交，首次运行时
+  由 `ensure_model_file()` 自动拼接并校验 SHA256）
 - 权重下载日期与校验：2026-12-19 下载，
   SHA256 `4c06341c33c2ca1f86781dab0e829f88ad5b64be9fba56e56bc9ebdefc619e43`
 - 未使用 insightface 包的原因：它在 Windows 上没有预编译 wheel，需源码编译。
