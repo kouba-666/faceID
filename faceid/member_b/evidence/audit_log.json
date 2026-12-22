@@ -18,9 +18,9 @@
   },
   "events": [
     {
-      "event_id": "598203e3e700c070",
-      "created_at_utc": "2026-12-19T09:08:52+00:00",
-      "subject_token": "3f8b5eb4a0793864",
+      "event_id": "17a33181bc0246e5",
+      "created_at_utc": "2026-12-22T06:15:23+00:00",
+      "subject_token": "8d355dcbd6a49352",
       "purpose": "door_access",
       "route": "face",
       "granted": true,
@@ -28,13 +28,13 @@
       "confidence_band": "high",
       "uses_biometrics": true,
       "required_steps": 1,
-      "score": 0.942644,
+      "score": 0.432814,
       "reason": "1:1 核验通过"
     },
     {
-      "event_id": "413b8bd97a7eb0de",
-      "created_at_utc": "2026-12-19T09:08:52+00:00",
-      "subject_token": "3f8b5eb4a0793864",
+      "event_id": "bc8e85e845b40278",
+      "created_at_utc": "2026-12-22T06:15:23+00:00",
+      "subject_token": "8d355dcbd6a49352",
       "purpose": "door_access",
       "route": "face_denied",
       "granted": false,
@@ -42,13 +42,13 @@
       "confidence_band": "low",
       "uses_biometrics": true,
       "required_steps": 1,
-      "score": 0.038981,
+      "score": 0.127162,
       "reason": "相似度不足，自动刷脸核验未通过"
     },
     {
-      "event_id": "22db871530ec954a",
-      "created_at_utc": "2026-12-19T09:08:52+00:00",
-      "subject_token": "3f8b5eb4a0793864",
+      "event_id": "1d438ddba3080fe0",
+      "created_at_utc": "2026-12-22T06:15:23+00:00",
+      "subject_token": "8d355dcbd6a49352",
       "purpose": "door_access",
       "route": "manual_review",
       "granted": false,
@@ -56,13 +56,13 @@
       "confidence_band": "gray",
       "uses_biometrics": true,
       "required_steps": 1,
-      "score": 0.65,
+      "score": 0.19,
       "reason": "低置信度灰区：不自动放行，转刷卡/人工复核"
     },
     {
-      "event_id": "9d6153b939713b49",
-      "created_at_utc": "2026-12-19T09:08:52+00:00",
-      "subject_token": "3f8b5eb4a0793864",
+      "event_id": "e21030548ecd73cc",
+      "created_at_utc": "2026-12-22T06:15:23+00:00",
+      "subject_token": "8d355dcbd6a49352",
       "purpose": "door_access",
       "route": "card_or_manual",
       "granted": true,
@@ -74,9 +74,9 @@
       "reason": "灰区结果已转人工/替代通道复核"
     },
     {
-      "event_id": "d4667e0cebf91bd9",
-      "created_at_utc": "2026-12-19T09:08:52+00:00",
-      "subject_token": "3f8b5eb4a0793864",
+      "event_id": "bef8783a7649dbf8",
+      "created_at_utc": "2026-12-22T06:15:23+00:00",
+      "subject_token": "8d355dcbd6a49352",
       "purpose": "door_access",
       "route": "card_or_manual",
       "granted": true,
@@ -88,9 +88,9 @@
       "reason": "用户选择不刷脸，使用刷卡/二维码替代通道；不采集人脸，通行权利与刷脸通道一致"
     },
     {
-      "event_id": "1aedeaff073de5c3",
-      "created_at_utc": "2026-12-19T09:08:52+00:00",
-      "subject_token": "3f8b5eb4a0793864",
+      "event_id": "be9e1ef343fe1735",
+      "created_at_utc": "2026-12-22T06:15:23+00:00",
+      "subject_token": "8d355dcbd6a49352",
       "purpose": "door_access",
       "route": "card_or_manual",
       "granted": true,
@@ -102,9 +102,9 @@
       "reason": "用户选择不刷脸，使用人工替代通道；不采集人脸，通行权利与刷脸通道一致"
     },
     {
-      "event_id": "debd1b4324f04394",
-      "created_at_utc": "2026-12-19T09:08:52+00:00",
-      "subject_token": "3f8b5eb4a0793864",
+      "event_id": "fafb25b875e86d83",
+      "created_at_utc": "2026-12-22T06:15:23+00:00",
+      "subject_token": "8d355dcbd6a49352",
       "purpose": "door_access",
       "route": "alternative_denied",
       "granted": false,
@@ -116,9 +116,9 @@
       "reason": "校园卡/人工凭证校验未通过，不能放行"
     },
     {
-      "event_id": "9053de248b7a6b7a",
-      "created_at_utc": "2026-12-19T09:08:52+00:00",
-      "subject_token": "3f8b5eb4a0793864",
+      "event_id": "a08ed43b2753700b",
+      "created_at_utc": "2026-12-22T06:15:23+00:00",
+      "subject_token": "8d355dcbd6a49352",
       "purpose": "attendance_tracking",
       "route": "purpose_out_of_scope",
       "granted": false,
@@ -130,9 +130,9 @@
       "reason": "处理目的 'attendance_tracking' 超出校园门禁通行范围，拒绝调用人脸核验"
     },
     {
-      "event_id": "f1ba2cbb66bb3af1",
-      "created_at_utc": "2026-12-19T09:08:52+00:00",
-      "subject_token": "3f8b5eb4a0793864",
+      "event_id": "3c2ac7eb00f25df5",
+      "created_at_utc": "2026-12-22T06:15:23+00:00",
+      "subject_token": "8d355dcbd6a49352",
       "purpose": "door_access",
       "route": "consent_required",
       "granted": false,
@@ -144,9 +144,9 @@
       "reason": "缺少敏感个人信息单独同意，不能启动人脸核验"
     },
     {
-      "event_id": "2eef642e5f7174c3",
-      "created_at_utc": "2026-12-19T09:08:52+00:00",
-      "subject_token": "3f8b5eb4a0793864",
+      "event_id": "7033bb9bf05533cb",
+      "created_at_utc": "2026-12-22T06:15:23+00:00",
+      "subject_token": "8d355dcbd6a49352",
       "purpose": "door_access",
       "route": "notice_required",
       "granted": false,

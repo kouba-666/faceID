@@ -97,6 +97,9 @@
         <a class="nav-link" href="#scheme-c" data-view="scheme-c">
           <svg class="icon"><use href="#i-lock"></use></svg><span>方案 C · 密态比对</span><span class="nav-marker"></span>
         </a>
+        <a class="nav-link nav-link-live" href="#combined" data-view="combined">
+          <svg class="icon"><use href="#i-shield"></use></svg><span>组合方案 · A+B+C</span><span class="nav-new-badge">NEW</span>
+        </a>
 
         <p class="nav-label nav-label-spaced">证据与归档</p>
         <a class="nav-link" href="#reports" data-view="reports">
@@ -127,7 +130,7 @@
           </div>
         </div>
         <div class="topbar-right">
-          <span class="env-pill"><span class="env-pip"></span>合成数据演练</span>
+          <span class="env-pill"><span class="env-pip"></span>真实库 / 合成双模式</span>
           <div class="top-status" title="本地服务状态">
             <span class="status-dot is-booting" id="topbar-status-dot"></span>
             <span id="topbar-status-text">连接中</span>
@@ -151,13 +154,13 @@
               <p class="hero-lead">把一次刷脸拆开来看：谁被识别、模板如何撤销、拒绝刷脸是否仍有同等通道、密文能否独立完成比对。四个视角，一个可交互的门禁实验台。</p>
               <div class="hero-actions">
                 <a class="btn btn-primary" href="#photo" data-goto="photo"><svg class="icon"><use href="#i-camera"></use></svg>上传照片识别</a>
-                <a class="btn btn-glass" href="#baseline" data-goto="baseline"><svg class="icon"><use href="#i-scan"></use></svg>合成方案演示</a>
+                <a class="btn btn-glass" href="#baseline" data-goto="baseline"><svg class="icon"><use href="#i-scan"></use></svg>进入方案演示</a>
                 <a class="btn btn-glass" href="#evaluation" data-goto="evaluation"><svg class="icon"><use href="#i-chart"></use></svg>查看综合评测</a>
               </div>
               <div class="hero-tags">
                 <span class="hero-tag"><span class="tag-dot blue"></span><span id="hero-tag-identities">6 个注册身份</span></span>
                 <span class="hero-tag"><span class="tag-dot teal"></span>阈值 <span id="hero-tag-threshold">0.68</span></span>
-                <span class="hero-tag"><span class="tag-dot violet"></span>合成向量演示</span>
+                <span class="hero-tag"><span class="tag-dot violet"></span>真实照片库 + 合成演示</span>
               </div>
             </div>
             <div class="hero-visual" aria-label="抽象人脸特征网格示意">
@@ -172,13 +175,13 @@
 
           <div class="notice notice-amber" id="overview-warning">
             <svg class="icon"><use href="#i-alert"></use></svg>
-            <p><strong>演示数据声明</strong><span id="overview-warning-text">当前实时操作使用合成 Embedding，仅用于验证项目流程与指标口径，不能作为正式实验结论。</span></p>
+            <p><strong>演示数据声明</strong><span id="overview-warning-text">当前实时操作支持合成演示与真实照片库已注册特征；综合评测与实验报告使用 LFW 真实测量结果。</span></p>
           </div>
 
           <div class="stat-grid" aria-label="核心数据概览">
             <article class="stat-card">
               <div class="stat-icon tone-blue"><svg class="icon"><use href="#i-user"></use></svg></div>
-              <div class="stat-main"><span class="stat-label">注册身份</span><strong class="stat-value" id="stat-identities">—</strong><small>可被基线检索的合成身份</small></div>
+              <div class="stat-main"><span class="stat-label">注册身份</span><strong class="stat-value" id="stat-identities">—</strong><small>合成演示 + 真实照片库身份</small></div>
               <span class="stat-index">01</span>
             </article>
             <article class="stat-card">
@@ -708,11 +711,100 @@
             <div>
               <p class="eyebrow">UNIFIED EVALUATION</p>
               <h2 id="evaluation-title">综合评测：把四种方案放在同一把尺子上</h2>
-              <p>读取项目已有的 <code>results/evaluation.json</code>：同一批合成测试向量、同一阈值与统一指标口径，比较任务效果、隐私属性、公平性与成本。</p>
+              <p>读取项目已有的 <code>results/lfw_evaluation.json</code>：同一批 LFW-deepfunneled 公开照片、ArcFace R50 特征与统一指标口径，比较各方案的任务效果、隐私属性、公平性与成本；各方案阈值在验证集选定后冻结。</p>
             </div>
             <div class="header-badges"><span class="tag tag-amber">已有结果快照</span><span class="tag tag-slate">不重新运行评测</span></div>
           </header>
           <div id="eval-content" aria-live="polite"></div>
+        </section>
+
+        <!-- ============================== COMBINED ============================== -->
+        <section class="view" id="view-combined" data-view="combined" aria-labelledby="combined-title" hidden>
+          <header class="page-header">
+            <div>
+              <p class="eyebrow">COMBINED · A + B + C</p>
+              <h2 id="combined-title">组合方案：B 1:1 核验 → A 可撤销模板 → C 密态比对</h2>
+              <p>先声明身份只核验本人；只使用 256 维可撤销模板；服务端在 CKKS 密文上比对。A 撤销密钥后，B 的 1:1 人脸核验与 C 的密态比对都会联动阻断。</p>
+            </div>
+            <div class="header-badges"><span class="tag tag-teal">组合链路</span><span class="tag tag-slate">联动撤销</span></div>
+          </header>
+
+          <div class="fact-strip">
+            <div><span class="fact-value">1:1</span><div><strong>B 声明式核验</strong><small>只比较声明身份，不做全库识别</small></div></div>
+            <div><span class="fact-value">256D</span><div><strong>A 可撤销模板</strong><small>销毁密钥即撤销，重签生成新版本</small></div></div>
+            <div><span class="fact-value">CKKS</span><div><strong>C 密态内积</strong><small>服务端只看到密文模板与密文查询</small></div></div>
+          </div>
+
+          <div class="metric-grid">
+            <article class="metric-card"><span class="metric-label">组合模板</span><strong class="metric-value" id="combo-template-state">—</strong><small>A 密钥控制 B/C 联动</small></article>
+            <article class="metric-card"><span class="metric-label">密钥版本</span><strong class="metric-value" id="combo-key-version">—</strong><small>撤销后 B/C 人脸核验联动阻断</small></article>
+            <article class="metric-card"><span class="metric-label">组合阈值</span><strong class="metric-value" id="combo-threshold">—</strong><small>A 投影模板的验证阈值</small></article>
+            <article class="metric-card"><span class="metric-label">最近决策</span><strong class="metric-value metric-verdict" id="combo-result">—</strong><small id="combo-score-label">等待运行组合核验</small></article>
+          </div>
+
+          <div class="workbench-grid">
+            <article class="panel control-panel">
+              <div class="panel-head">
+                <div><p class="eyebrow">LINKED WORKFLOW</p><h3>组合方案操作</h3></div>
+                <span class="tag tag-neutral" id="combo-status-badge">加载中</span>
+              </div>
+              <div class="form-field">
+                <label for="combo-user">操作身份</label>
+                <div class="select-shell"><select id="combo-user"></select></div>
+              </div>
+              <div class="form-field">
+                <label for="combo-sample">验证样本</label>
+                <div class="select-shell"><select id="combo-sample"></select></div>
+                <p class="field-hint">支持真实照片库的模板回放/跨身份样本、灰区样本，以及合成演示身份。</p>
+              </div>
+              <label class="check-row"><input type="checkbox" id="combo-consent" checked><span>已取得单独同意（可取消以验证阻断）</span></label>
+              <label class="check-row"><input type="checkbox" id="combo-notice" checked><span>已确认门禁用途与替代通道说明</span></label>
+              <div class="action-row">
+                <button type="button" class="btn btn-primary" id="combo-run"><svg class="icon"><use href="#i-shield"></use></svg><span>运行 A+B+C 组合核验</span></button>
+                <button type="button" class="btn btn-danger-soft" id="combo-revoke"><svg class="icon"><use href="#i-key"></use></svg><span>撤销密钥（联动 B/C）</span></button>
+                <button type="button" class="btn btn-teal" id="combo-reissue"><svg class="icon"><use href="#i-refresh"></use></svg><span>重新签发新模板</span></button>
+              </div>
+              <div class="action-row">
+                <button type="button" class="btn btn-outline" id="combo-card"><svg class="icon"><use href="#i-card"></use></svg><span>拒绝刷脸 · 刷卡替代</span></button>
+                <button type="button" class="btn btn-outline" id="combo-manual"><svg class="icon"><use href="#i-user"></use></svg><span>拒绝刷脸 · 人工替代</span></button>
+              </div>
+              <p class="micro-note"><svg class="icon"><use href="#i-info"></use></svg><span id="combo-scope-note">撤销与重签仅作用于网页进程内组合状态，不修改真实照片库文件；重启服务后恢复。</span></p>
+            </article>
+
+            <article class="panel pipeline-panel">
+              <div class="panel-head">
+                <div><p class="eyebrow">COMBINED PIPELINE</p><h3>一条门禁请求的组合链路</h3></div>
+                <span class="tag tag-blue">B → A → C</span>
+              </div>
+              <div class="pipeline" id="combo-pipeline">
+                <div class="pipe-node" id="combo-node-b"><span class="node-icon tone-violet"><svg class="icon"><use href="#i-badge"></use></svg></span><span class="node-kicker">B · 流程层</span><strong>声明身份 · 1:1</strong><small id="combo-node-b-meta">—</small></div>
+                <div class="pipe-connector"><span></span><svg class="icon"><use href="#i-chevron"></use></svg></div>
+                <div class="pipe-node" id="combo-node-a"><span class="node-icon tone-blue"><svg class="icon"><use href="#i-key"></use></svg></span><span class="node-kicker">A · 数据层</span><strong>256D 模板</strong><small id="combo-node-a-meta">—</small></div>
+                <div class="pipe-connector"><span></span><svg class="icon"><use href="#i-chevron"></use></svg></div>
+                <div class="pipe-node" id="combo-node-c"><span class="node-icon tone-teal"><svg class="icon"><use href="#i-lock"></use></svg></span><span class="node-kicker">C · 计算层</span><strong>CKKS 密态比对</strong><small id="combo-node-c-meta">—</small></div>
+                <div class="pipe-connector"><span></span><svg class="icon"><use href="#i-chevron"></use></svg></div>
+                <div class="pipe-node" id="combo-node-result"><span class="node-icon tone-slate"><svg class="icon"><use href="#i-shield"></use></svg></span><span class="node-kicker">闸机</span><strong>决策</strong><small id="combo-node-result-meta">—</small></div>
+              </div>
+              <div class="inline-message" id="combo-explanation"><svg class="icon"><use href="#i-info"></use></svg><span>加载组合状态后运行核验。</span></div>
+              <div class="boundary-box" id="combo-c-details" hidden></div>
+            </article>
+          </div>
+
+          <div class="split-grid">
+            <article class="panel">
+              <div class="panel-head"><div><p class="eyebrow">LINKED HISTORY</p><h3>组合身份生命周期</h3></div><span class="tag tag-neutral">当前进程</span></div>
+              <div class="timeline" id="combo-history"></div>
+            </article>
+            <article class="panel insight-panel">
+              <div class="insight-mark"><svg class="icon"><use href="#i-key"></use></svg></div>
+              <div>
+                <p class="eyebrow">WHY LINKED</p>
+                <h3>A 撤销，B/C 必须同步失效</h3>
+                <p>组合方案中 A 的密钥状态是身份生命周期开关：销毁密钥后，B 的 1:1 人脸核验和 C 的密态比对都会联动阻断；重新签发后，下次核验会自动登记新的模板密文。</p>
+                <div class="insight-facts"><span><strong>1:1</strong> 声明式核验</span><span><strong>256D</strong> 可撤销模板</span><span><strong>CKKS</strong> 密态比对</span></div>
+              </div>
+            </article>
+          </div>
         </section>
 
         <!-- ============================== REPORTS ============================== -->
@@ -734,7 +826,7 @@
 
       <footer class="workspace-footer">
         <span>FaceID Access Lab · EXP5 T1</span>
-        <span>本地演示 <i></i> 合成数据 <i></i> 隐私合规可视化</span>
+        <span>本地演示 <i></i> 真实/合成数据 <i></i> 隐私合规可视化</span>
       </footer>
     </div>
   </div>

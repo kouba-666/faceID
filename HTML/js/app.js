@@ -4,15 +4,15 @@
 
   var VIEW_TITLES = {
     overview: '系统总览', photo: '真实照片识别', baseline: '1:N 人脸识别', 'scheme-a': '方案 A · 可撤销模板',
-    'scheme-b': '方案 B · 声明式核验', 'scheme-c': '方案 C · 密态比对',
+    'scheme-b': '方案 B · 声明式核验', 'scheme-c': '方案 C · 密态比对', combined: '组合方案 · A+B+C',
     evaluation: '综合评测', reports: '实验报告'
   };
-  var VIEW_ORDER = ['overview', 'photo', 'baseline', 'scheme-a', 'scheme-b', 'scheme-c', 'evaluation', 'reports'];
-  var CONDITION_LABELS = { normal: '正常质量', low_quality: '低质量', intruder: '未注册冒名样本', gray_zone: '灰区样本' };
+  var VIEW_ORDER = ['overview', 'photo', 'baseline', 'scheme-a', 'scheme-b', 'scheme-c', 'combined', 'evaluation', 'reports'];
+  var CONDITION_LABELS = { normal: '正常质量', low_quality: '低质量', intruder: '未注册冒名样本', gray_zone: '灰区样本', real_registered: '真实注册特征（模板回放）', cross_real: '其他真实身份（跨身份核验）' };
   var ROUTE_LABELS = {
     face: '刷脸 1:1 核验', card_or_manual: '刷卡 / 人工替代通道', manual_review: '灰区人工复核',
     face_denied: '刷脸拒绝', consent_required: '缺少单独同意', notice_required: '缺少告知确认',
-    purpose_out_of_scope: '超出处理目的', alternative_denied: '替代凭证无效', unknown_identity: '未注册身份'
+    purpose_out_of_scope: '超出处理目的', alternative_denied: '替代凭证无效', unknown_identity: '未注册身份', identity_revoked: '身份已撤销 · 组合联动阻断'
   };
   var LIVE_CONTROL_IDS = [
     'baseline-user', 'baseline-sample', 'baseline-run', 'a-user', 'a-sample', 'a-revoke', 'a-reissue',
@@ -25,7 +25,8 @@
     baselineBusy: false,
     a: { status: null, busy: false, seq: 0 },
     b: { method: 'face', latest: null, events: [], busy: false, auditSummary: null },
-    c: { result: null, busy: false }
+    c: { result: null, busy: false },
+    combo: { status: null, latest: null, busy: false }
   };
   var el = {};
   var confirmResolver = null;
@@ -174,18 +175,20 @@
     if (offline) {
       if (el.aRevoke) el.aRevoke.disabled = true;
       if (el.aReissue) el.aReissue.disabled = true;
+      ['comboRun', 'comboRevoke', 'comboReissue', 'comboCard', 'comboManual'].forEach(function (key) { if (el[key]) el[key].disabled = true; });
       if (el.reportDownload) el.reportDownload.disabled = true;
     }
+    ['comboUser', 'comboSample', 'comboConsent', 'comboNotice'].forEach(function (key) { if (el[key]) el[key].disabled = offline; });
   }
 
   function showLoadingSelects() {
-    ['baselineUser', 'aUser', 'bUser', 'cUser'].forEach(function (key) {
+    ['baselineUser', 'aUser', 'bUser', 'cUser', 'comboUser'].forEach(function (key) {
       var select = el[key];
       if (!select) return;
       select.innerHTML = '<option value="">正在读取演示数据…</option>';
       select.disabled = true;
     });
-    ['baselineSample', 'aSample', 'bSample', 'cSample'].forEach(function (key) {
+    ['baselineSample', 'aSample', 'bSample', 'cSample', 'comboSample'].forEach(function (key) {
       var select = el[key];
       if (!select) return;
       select.innerHTML = '<option value="">请先选择身份</option>';
@@ -285,7 +288,7 @@
       var jobs = [];
       if (!state.evaluation) jobs.push(loadEvaluation());
       else renderEvaluation();
-      jobs.push(loadReports(), loadAStatus(), loadBStatus());
+      jobs.push(loadReports(), loadAStatus(), loadBStatus(), loadCombinedStatus());
       await Promise.allSettled(jobs);
       if (manual) toast(state.overview ? '本地服务已连接，状态已刷新。' : '状态已刷新。', 'success');
       return true;
@@ -313,17 +316,27 @@
   function buildOfflineOverview() {
     var snapshot = window.FACEID_SNAPSHOT || {};
     var meta = snapshot.metadata || {};
+    var isSynthetic = Boolean(meta.is_synthetic);
+    var thresholdValue = meta.threshold;
+    if ((thresholdValue === null || thresholdValue === undefined) && meta.thresholds) {
+      thresholdValue = meta.thresholds.scheme_b || meta.thresholds.baseline || 0;
+    }
     state.overview = {
-      synthetic: true, warning: meta.warning || '合成演示数据仅用于验证框架与指标口径。',
+      synthetic: isSynthetic,
+      warning: meta.warning || (isSynthetic ? '合成演示数据仅用于验证框架与指标口径。' : 'LFW 公开照片真实测量离线快照。'),
       identities: [], intruder_identities: [], samples: [],
       counts: {
         identities: meta.n_identities || 0, genuine_probes: meta.n_genuine_probes || 0,
         intruder_probes: meta.n_intruder_probes || 0, gray_probes: 0,
         by_condition: null
       },
-      config: { threshold: meta.threshold || 0, embedding_dim: 512, template_dim: 256, seed: meta.seed || '—' },
-      capabilities: {}, dataset_label: '合成演示 Embedding（离线快照）',
-      source: { evaluation: 'results/evaluation.json', samples: '离线静态快照' }
+      config: { threshold: thresholdValue || 0, embedding_dim: 512, template_dim: 256, seed: meta.seed || '—' },
+      capabilities: {},
+      dataset_label: isSynthetic ? '合成演示 Embedding（离线快照）' : 'LFW-deepfunneled 真实测量（离线快照）',
+      source: {
+        evaluation: isSynthetic ? 'results/evaluation.json' : 'results/lfw_evaluation.json',
+        samples: '离线静态快照'
+      }
     };
   }
 
@@ -338,12 +351,12 @@
     renderReportsOffline();
     renderRuntime();
     setOfflineControls(true);
-    ['baselineUser', 'aUser', 'bUser', 'cUser'].forEach(function (key) {
+    ['baselineUser', 'aUser', 'bUser', 'cUser', 'comboUser'].forEach(function (key) {
       if (!el[key]) return;
       el[key].innerHTML = '<option value="">启动本地服务后可用</option>';
       el[key].disabled = true;
     });
-    ['baselineSample', 'aSample', 'bSample', 'cSample'].forEach(function (key) {
+    ['baselineSample', 'aSample', 'bSample', 'cSample', 'comboSample'].forEach(function (key) {
       if (!el[key]) return;
       el[key].innerHTML = '<option value="">离线快照不含实时样本</option>';
       el[key].disabled = true;
@@ -385,6 +398,8 @@
         { label: '冒名探测', note: '来自未注册身份', count: by.intruder || 0, cls: 'intruder' },
         { label: '灰区复核', note: '方案 B 临界样本', count: by.gray_zone || 0, cls: 'gray' }
       ];
+      if (by.real_registered) rows.push({ label: '真实注册特征', note: '照片库已注册特征（模板回放）', count: by.real_registered, cls: 'normal' });
+      if (by.cross_real) rows.push({ label: '其他真实身份', note: '真实照片库跨身份核验', count: by.cross_real, cls: 'intruder' });
     } else {
       rows = [
         { label: '真实探测样本', note: '离线快照仅含汇总数', count: counts.genuine_probes || 0, cls: 'normal' },
@@ -426,7 +441,7 @@
       runtimeRow('cpu', 'Python 运行时', 'Python ' + health.python_version + ' · 本地标准库 HTTP 服务', '就绪', 'is-ok') +
       runtimeRow('lock', '方案 C 密态后端', health.tenseal_installed ? '已检测到 TenSEAL，首次比对时初始化' : '未检测到 TenSEAL，本次将使用明文模拟器', health.tenseal_installed ? '可用' : '降级模拟', health.tenseal_installed ? 'is-ok' : 'is-warn') +
       runtimeRow('search', 'ArcFace 权重', 'onnxruntime ' + (onnx ? '已安装' : '未安装') + ' · 权重文件' + (weights ? '存在' : '缺失（实时仍用合成数据）'), weights && onnx ? '完整' : '不影响演示', weights && onnx ? 'is-ok' : 'is-neutral') +
-      runtimeRow('database', '合成演示数据', 'DEMO_SEED ' + (state.overview.config.seed || '—') + ' · 6 个身份 · 演示向量不暴露', '已载入', 'is-ok');
+      runtimeRow('database', '实时交互身份', '合成演示 ' + ((state.overview.counts && state.overview.counts.synthetic_identities) || 6) + ' 个 + 真实照片库 ' + ((state.overview.counts && state.overview.counts.real_profiles) || 0) + ' 个 · 原始向量不暴露', '已载入', 'is-ok');
     if (el.overviewRuntimeTag) el.overviewRuntimeTag.textContent = '本地运行中';
   }
 
@@ -469,7 +484,9 @@
   function optionForSample(sample) {
     var condition = sample.condition === 'normal' ? '正常质量样本' :
       sample.condition === 'low_quality' ? '低质量样本' :
-      sample.condition === 'intruder' ? '冒名样本' : '灰区复核样本';
+      sample.condition === 'intruder' ? '冒名样本' :
+      sample.condition === 'real_registered' ? '真实注册特征（模板回放）' :
+      sample.condition === 'cross_real' ? '其他真实身份（跨身份核验）' : '灰区复核样本';
     return { value: sample.id, label: condition + ' · ' + sample.id };
   }
 
@@ -509,9 +526,9 @@
 
   function crossSampleGroups(uid, includeGray) {
     var samples = (state.overview && state.overview.samples) || [];
-    var genuine = samples.filter(function (s) { return !s.is_intruder && s.user === uid && s.condition !== 'gray_zone'; });
-    var gray = includeGray ? samples.filter(function (s) { return s.user === uid && s.condition === 'gray_zone'; }) : [];
-    var intruders = samples.filter(function (s) { return s.is_intruder; });
+    var genuine = samples.filter(function (s) { return !s.is_intruder && s.user === uid && s.condition !== 'gray_zone' && (!s.for_user || s.for_user === uid); });
+    var gray = includeGray ? samples.filter(function (s) { return s.user === uid && s.condition === 'gray_zone' && (!s.for_user || s.for_user === uid); }) : [];
+    var intruders = samples.filter(function (s) { return s.is_intruder && (!s.for_user || s.for_user === uid); });
     return [
       { label: '本人样本', items: genuine.map(optionForSample) },
       { label: '灰区复核样本', items: gray.map(optionForSample) },
@@ -524,6 +541,7 @@
     for (var i = 0; i < samples.length; i += 1) {
       var sample = samples[i];
       if (sample.id !== sid) continue;
+      if (sample.for_user && sample.for_user !== uid) continue;
       if (sample.user === uid || (sample.is_intruder && !sample.is_gray)) return sample;
     }
     return null;
@@ -534,15 +552,22 @@
     var info = state.overview;
     var identities = (info.identities || []).map(function (uid) { return { value: uid, label: uid + ' · 合成注册身份' }; });
     var intruders = (info.intruder_identities || []).map(function (uid) { return { value: uid, label: uid + ' · 未注册冒名者' }; });
-    var identityGroups = [{ label: '已注册身份', items: identities }];
+    var realIdentities = (info.real_profiles || []).map(function (item) {
+      var countLabel = item.samples > 1 ? '（' + item.samples + ' 张样本）' : '';
+      return { value: item.uid, label: item.label + countLabel };
+    });
+    var identityGroups = [{ label: '合成演示身份', items: identities }];
+    if (realIdentities.length) identityGroups.unshift({ label: '真实照片识别库（已注册 ArcFace 特征）', items: realIdentities });
     setSelectOptions(el.baselineUser, [{ label: '已注册身份', items: identities }, { label: '未注册冒名者', items: intruders }]);
     setSelectOptions(el.aUser, identityGroups);
     setSelectOptions(el.bUser, identityGroups);
     setSelectOptions(el.cUser, identityGroups);
+    setSelectOptions(el.comboUser, identityGroups);
     populateBaselineSamples();
     populateASamples(true);
     populateBSamples();
     populateCSamples();
+    populateComboSamples();
   }
 
   /* ----------------------------------------------------------------- baseline */
@@ -948,7 +973,7 @@
       '</div>' +
       reviewHtml +
       '<div class="inline-message ' + (granted ? 'is-ok' : tone === 'review' ? 'is-warn' : 'is-danger') + '">' + icon(granted ? 'check' : tone === 'review' ? 'clock' : 'info') +
-      '<span>声明身份 ' + esc(data.user_id) + ' · 本次只比较 ' + esc(data.candidate_count) + ' 个本人模板（' + esc(data.comparison_scope || '1:1') + '），不进行全库身份搜索。</span></div>';
+      '<span>声明身份 ' + esc(data.user_id) + (data.source_label ? ' · ' + esc(data.source_label) : '') + ' · 本次只比较 ' + esc(data.candidate_count) + ' 个本人模板（' + esc(data.comparison_scope || '1:1') + '），不进行全库身份搜索。</span></div>';
   }
 
   function formatAuditTime(iso) {
@@ -1131,7 +1156,7 @@
           '<div class="score-block ' + (data.accepted ? '' : 'is-deny') + '"><div class="score-track"><div class="score-fill" style="--score:' + secureScore.toFixed(2) + '%"></div>' +
           '<div class="score-threshold" style="--threshold:' + secureThreshold.toFixed(2) + '%"><span>阈值 ' + formatThreshold(data.threshold) + '</span></div></div>' +
           '<div class="score-scale"><span>-1.0</span><span>0.0</span><span>+1.0</span></div></div></div>' +
-          '<div class="cipher-score-side"><span>统一阈值</span><strong>' + formatThreshold(data.threshold) + '</strong><span>查询条件 · ' + esc(data.condition_label || CONDITION_LABELS[data.sample_condition] || '') + '</span></div></div>' +
+          '<div class="cipher-score-side"><span>统一阈值</span><strong>' + formatThreshold(data.threshold) + '</strong><span>数据来源 · ' + esc(data.source_label || '合成演示身份') + ' · 查询条件 · ' + esc(data.condition_label || CONDITION_LABELS[data.sample_condition] || '') + '</span></div></div>' +
         '<div class="mini-grid">' + metrics + '</div>' +
         '<div class="boundary-box"><div class="boundary-head"><strong>密态边界核验 · 服务端视角</strong>' + boundaryBadge + '</div><div class="boundary-list">' +
           boundaryItem(boundaryPass, boundaryPass === true ? '服务端上下文不含私钥' : boundaryPass === false ? '边界核验异常：服务端含私钥' : '服务端私钥状态未返回') +
@@ -1158,7 +1183,7 @@
           '<div class="score-block ' + (data.accepted ? '' : 'is-deny') + '"><div class="score-track"><div class="score-fill" style="--score:' + simScore.toFixed(2) + '%"></div>' +
           '<div class="score-threshold" style="--threshold:' + simThreshold.toFixed(2) + '%"><span>阈值 ' + formatThreshold(data.threshold) + '</span></div></div>' +
           '<div class="score-scale"><span>-1.0</span><span>0.0</span><span>+1.0</span></div></div></div>' +
-          '<div class="cipher-score-side"><span>统一阈值</span><strong>' + formatThreshold(data.threshold) + '</strong><span>查询条件 · ' + esc(data.condition_label || CONDITION_LABELS[data.sample_condition] || '') + '</span></div></div>' +
+          '<div class="cipher-score-side"><span>统一阈值</span><strong>' + formatThreshold(data.threshold) + '</strong><span>数据来源 · ' + esc(data.source_label || '合成演示身份') + ' · 查询条件 · ' + esc(data.condition_label || CONDITION_LABELS[data.sample_condition] || '') + '</span></div></div>' +
         '<div class="mini-grid">' + simMetrics + '</div>' +
         '<div class="inline-message is-warn">' + icon('alert') + '<span>当前后端没有执行任何加密，也没有产生密文。本次结果只用于跑通流程，不能作为密态隐私保护效果的实验证据。安装 TenSEAL 后重新发起比对可查看真实密态流程。</span></div>';
     }
@@ -1296,26 +1321,34 @@
       return '<th><span class="scheme-head ' + item.shortCls + '"><i></i>' + esc(item.name) + '</span></th>';
     }).join('');
     var warning = meta.warning || '合成演示数据仅用于验证框架和指标口径，不可作为正式实验结论。';
-    var sourceText = offline ?
-      '当前为离线评测快照（打包时复制自 results/evaluation.json），不会在页面内重新运行评测。统一评测中的方案 A 为合成冒烟结果，LFW 实测请看“实验报告”。' :
-      '本页读取已有 results/evaluation.json 快照，不在请求中重新运行评测。统一评测中的方案 A 为合成冒烟结果，LFW 实测请看“实验报告”。';
+    var isSynthetic = Boolean(meta.is_synthetic);
+    var sourceText;
+    if (isSynthetic) {
+      sourceText = offline ?
+        '当前为离线评测快照（打包时复制自 results/evaluation.json），不会在页面内重新运行评测。统一评测中的方案 A 为合成冒烟结果，LFW 实测请看“实验报告”。' :
+        '本页读取已有 results/evaluation.json 快照，不在请求中重新运行评测。统一评测中的方案 A 为合成冒烟结果，LFW 实测请看“实验报告”。';
+    } else {
+      sourceText = offline ?
+        '当前为离线 LFW 实测快照（打包时复制自 results/lfw_evaluation.json），不会在页面内重新运行评测。数据为 LFW-deepfunneled 公开照片 + ArcFace R50；方案 C 使用真实 TenSEAL-CKKS。' :
+        '本页读取已有 LFW 真实评测结果，不在请求中重新运行评测。数据为 LFW-deepfunneled 公开照片 + ArcFace R50；方案 C 使用真实 TenSEAL-CKKS。';
+    }
 
     el.evalContent.innerHTML =
-      '<div class="notice notice-amber">' + icon('alert') + '<p><strong>合成评测快照</strong>' + esc(warning) + '</p></div>' +
+      '<div class="notice ' + (isSynthetic ? 'notice-amber' : 'notice-blue') + '">' + icon('alert') + '<p><strong>' + (isSynthetic ? '合成评测快照' : 'LFW 真实测量快照') + '</strong>' + esc(warning) + '</p></div>' +
       '<div class="eval-meta-grid">' +
-        '<div class="eval-meta-card"><span>评测数据集</span><strong>' + (meta.is_synthetic ? '合成 Embedding' : esc(meta.dataset || '—')) + '</strong><small>' + esc(meta.dataset || '—') + '</small></div>' +
-        '<div class="eval-meta-card"><span>注册身份</span><strong>' + esc(meta.n_identities == null ? '—' : meta.n_identities) + '</strong><small>合成身份数</small></div>' +
-        '<div class="eval-meta-card"><span>评测探测样本</span><strong>' + esc(meta.n_genuine_probes == null ? '—' : meta.n_genuine_probes) + ' + ' + esc(meta.n_intruder_probes == null ? '—' : meta.n_intruder_probes) + '</strong><small>真实样本 + 冒名样本</small></div>' +
-        '<div class="eval-meta-card"><span>统一阈值</span><strong>' + formatThreshold(meta.threshold) + '</strong><small>DEMO_SEED ' + esc(meta.seed == null ? '—' : meta.seed) + '</small></div>' +
+        '<div class="eval-meta-card"><span>评测数据集</span><strong>' + (isSynthetic ? '合成 Embedding' : esc(meta.dataset || 'LFW-deepfunneled')) + '</strong><small>' + esc(meta.dataset || '—') + '</small></div>' +
+        '<div class="eval-meta-card"><span>注册身份</span><strong>' + esc(meta.n_identities == null ? '—' : meta.n_identities) + '</strong><small>' + (isSynthetic ? '合成身份数' : '测试集注册身份数') + '</small></div>' +
+        '<div class="eval-meta-card"><span>评测探测样本</span><strong>' + esc(meta.n_genuine_probes == null ? '—' : meta.n_genuine_probes) + ' + ' + esc(meta.n_intruder_probes == null ? '—' : meta.n_intruder_probes) + '</strong><small>' + (isSynthetic ? '真实样本 + 冒名样本' : 'LFW 真人 probes + 冒名 probes') + '</small></div>' +
+        '<div class="eval-meta-card"><span>各方案阈值</span><strong>' + esc(meta.threshold_summary || formatThreshold(meta.threshold)) + '</strong><small>' + esc(meta.threshold_note || ('DEMO_SEED ' + (meta.seed == null ? '—' : meta.seed))) + '</small></div>' +
       '</div>' +
       '<div class="eval-chart-grid">' +
-        '<article class="panel eval-chart-card"><div class="panel-head"><div><p class="eyebrow">TASK EFFECT</p><h3>平衡准确率</h3><p class="panel-subtitle">越高越好 · 同一合成测试集上的整体判别能力</p></div><span class="tag tag-blue">统一口径</span></div><div class="bar-list">' + accRows + '</div></article>' +
+        '<article class="panel eval-chart-card"><div class="panel-head"><div><p class="eyebrow">TASK EFFECT</p><h3>平衡准确率</h3><p class="panel-subtitle">' + (isSynthetic ? '越高越好 · 同一合成测试集上的整体判别能力' : '越高越好 · 同一 LFW 测试集上的整体判别能力') + '</p></div><span class="tag tag-blue">统一口径</span></div><div class="bar-list">' + accRows + '</div></article>' +
         '<article class="panel eval-chart-card"><div class="panel-head"><div><p class="eyebrow">LATENCY</p><h3>平均单次延迟</h3><p class="panel-subtitle">对数刻度 · 同时呈现微秒与毫秒级耗时</p></div><span class="tag tag-slate">计算成本</span></div><div class="bar-list">' + latencyRows + '</div></article>' +
       '</div>' +
       '<article class="panel eval-table-panel"><div class="panel-head"><div><p class="eyebrow">COMPARISON MATRIX</p><h3>任务效果 · 隐私属性 · 成本对照</h3><p class="panel-subtitle">颜色仅用于辅助阅读：绿色表示该行更理想，黄色提示需权衡，红色表示风险或代价较高。</p></div><span class="tag tag-neutral">' + (offline ? '离线副本' : '已有结果') + '</span></div>' +
         '<div class="table-scroll"><table class="data-table eval-table"><thead><tr><th>指标口径</th>' + headers + '</tr></thead><tbody>' + tableRows +
-        '<tr class="table-note-row"><td>数据口径</td><td colspan="4">本表为统一合成评测快照：方案 A / B 的合成冒烟结果与方案 A 的 LFW 历史实测结果分开展示，避免混用。</td></tr></tbody></table></div></article>' +
-      '<div class="eval-footnote">' + icon('info') + '<span>' + esc(sourceText) + ' 来源标记：' + esc(sourceLabel) + '。方案 C 的密态证据仅在真实 TenSEAL 后端运行时成立，实时页面会单独声明本次后端。</span></div>';
+        '<tr class="table-note-row"><td>数据口径</td><td colspan="4">' + (isSynthetic ? '本表为统一合成评测快照：方案 A / B 的合成冒烟结果与方案 A 的 LFW 历史实测结果分开展示，避免混用。' : '本表为 LFW-deepfunneled 公开照片真实测量：ArcFace R50 512 维；各方案阈值仅在验证集选择后冻结；测试集 120 个已注册身份（460 真人 probes）+ 60 个冒名身份（293 冒名 probes）；C 为真实 TenSEAL-CKKS。') + '</td></tr></tbody></table></div></article>' +
+      '<div class="eval-footnote">' + icon('info') + '<span>' + esc(sourceText) + ' 来源标记：' + esc(sourceLabel) + '。' + (isSynthetic ? '方案 C 的密态证据仅在真实 TenSEAL 后端运行时成立，实时页面会单独声明本次后端。' : '方案 C 已在 faceid311 + TenSEAL 0.3.18 环境中使用真实 CKKS 测量。') + '</span></div>';
   }
 
   /* ------------------------------------------------------------------ reports */
@@ -1460,6 +1493,186 @@
     else toast('暂无可导出的摘要。', 'error');
   }
 
+  /* --------------------------------------------------------------- combined */
+  function populateComboSamples() {
+    if (!el.comboUser || !el.comboSample) return;
+    setSelectOptions(el.comboSample, crossSampleGroups(el.comboUser.value, true));
+  }
+
+  function clearCombinedDecision() {
+    state.combo.latest = null;
+    if (state.combo.status) renderCombined(state.combo.status);
+  }
+
+  function renderCombined(data) {
+    if (!data) return;
+    var active = Boolean(data.active);
+    var route = data.route || '';
+    var hasDecision = Boolean(route);
+    if (el.comboStatusBadge) {
+      el.comboStatusBadge.textContent = active ? '组合链路活动' : '组合链路已撤销';
+      el.comboStatusBadge.className = 'tag ' + (active ? 'tag-success' : 'tag-amber');
+    }
+    if (el.comboTemplateState) {
+      el.comboTemplateState.textContent = active ? '活动' : '已撤销';
+      setMetricClass(el.comboTemplateState, active ? 'is-ok' : 'is-bad');
+    }
+    if (el.comboKeyVersion) {
+      el.comboKeyVersion.textContent = active && data.version !== null && data.version !== undefined ? 'v' + data.version : '已销毁';
+      setMetricClass(el.comboKeyVersion, active ? 'is-ok' : 'is-bad');
+    }
+    if (el.comboThreshold) el.comboThreshold.textContent = formatThreshold(data.threshold);
+    if (el.comboResult) {
+      var resultText = !hasDecision ? (active ? '就绪' : '已撤销') :
+        data.granted ? '允许通行' : route === 'manual_review' ? '人工复核' : route === 'identity_revoked' ? '联动阻断' : '拒绝';
+      el.comboResult.textContent = resultText;
+      setMetricClass(el.comboResult, data.granted ? 'is-ok' : route === 'manual_review' ? 'is-warn' : 'is-bad');
+    }
+    if (el.comboScoreLabel) {
+      el.comboScoreLabel.textContent = hasDecision
+        ? (data.score === null || data.score === undefined ? '未得到相似度分数' : '相似度 ' + formatScore(data.score))
+        : '等待运行组合核验';
+    }
+    if (el.comboScopeNote) el.comboScopeNote.textContent = data.history_note || '撤销与重签仅作用于网页进程内组合状态，不修改真实照片库文件。';
+
+    if (el.comboNodeB) {
+      setMetricClass(el.comboNodeB, active ? 'is-active' : 'is-revoked');
+      if (el.comboNodeBMeta) el.comboNodeBMeta.textContent = '声明身份 · ' + (data.b && data.b.comparison_scope ? data.b.comparison_scope : '1:1');
+    }
+    if (el.comboNodeA) {
+      setMetricClass(el.comboNodeA, active ? 'is-active' : 'is-revoked');
+      if (el.comboNodeAMeta) el.comboNodeAMeta.textContent = active ? '密钥 v' + data.version + ' · 可用' : '密钥已销毁 · 不可用';
+    }
+    if (el.comboNodeC) {
+      setMetricClass(el.comboNodeC, active ? 'is-active' : 'is-revoked');
+      var cResult = data.c_result || null;
+      if (el.comboNodeCMeta) el.comboNodeCMeta.textContent = cResult
+        ? (cResult.is_secure ? '密文内积 · 服务端不可解密' : cResult.backend + ' · 未加密')
+        : (data.c && data.c.initialized ? (data.c.backend || '已初始化') : '首次核验时初始化');
+    }
+    if (el.comboNodeResult) {
+      setMetricClass(el.comboNodeResult, hasDecision ? (data.granted ? 'is-active' : 'is-denied') : (active ? 'is-active' : 'is-revoked'));
+      var strong = el.comboNodeResult.querySelector('strong');
+      if (strong) strong.textContent = hasDecision ? (data.granted ? '允许通行' : route === 'manual_review' ? '人工复核' : route === 'identity_revoked' ? '联动阻断' : '拒绝') : (active ? '就绪' : '已撤销');
+      if (el.comboNodeResultMeta) el.comboNodeResultMeta.textContent = hasDecision ? (data.score === null || data.score === undefined ? '未启动人脸比对' : '相似度 ' + formatScore(data.score)) : (active ? '等待核验' : '人脸核验被阻断');
+    }
+    if (el.comboExplanation) {
+      if (hasDecision) {
+        var tone = data.granted ? 'is-ok' : route === 'manual_review' ? 'is-warn' : 'is-danger';
+        el.comboExplanation.className = 'inline-message ' + tone;
+        el.comboExplanation.innerHTML = icon(data.granted ? 'check' : route === 'manual_review' ? 'clock' : 'shield') + '<span>' + esc(data.reason || '') + '</span>';
+      } else {
+        el.comboExplanation.className = 'inline-message';
+        el.comboExplanation.innerHTML = icon('info') + '<span>' + esc(data.message || '组合链路状态已刷新。') + '</span>';
+      }
+    }
+    if (el.comboCDetails) {
+      if (cResult) {
+        el.comboCDetails.hidden = false;
+        el.comboCDetails.innerHTML =
+          '<div class="boundary-head"><strong>C · 密态计算证据</strong><span class="tag ' + (cResult.is_secure ? 'tag-success' : 'tag-amber') + '">' + (cResult.is_secure ? '真实 CKKS' : '明文模拟') + '</span></div>' +
+          '<div class="boundary-list">' +
+          boundaryItem(cResult.is_secure, cResult.is_secure ? '后端：' + cResult.backend : '未产生真实密文：' + cResult.backend) +
+          boundaryItem(cResult.boundary_verified === true, cResult.boundary_verified === true ? '服务端无秘钥且尝试解密失败' : '本次边界自检未通过或未运行') +
+          '<span class="boundary-item">' + icon('chart') + '<span>服务端密态内积 ' + formatMs(cResult.server_ms) + ' · 端到端 ' + formatMs(cResult.total_ms) + ' · 模板密文 ' + formatBytes(cResult.template_ciphertext_bytes) + '</span></span>' +
+          '</div>';
+      } else {
+        el.comboCDetails.hidden = true;
+        el.comboCDetails.innerHTML = '';
+      }
+    }
+    var history = data.history || [];
+    if (el.comboHistory) {
+      el.comboHistory.innerHTML = history.length ? history.map(function (entry) {
+        return '<div class="timeline-item"><span class="timeline-dot"></span><div class="timeline-body"><strong>' + (entry.version === null || entry.version === undefined ? '' : 'v' + esc(entry.version) + ' · ') + esc(entry.event) + '</strong><small>' + esc(data.user_id) + ' 的组合生命周期</small><span>' + esc(formatAuditTime(entry.created_at)) + '</span></div></div>';
+      }).join('') : '<div class="table-empty">暂无组合身份记录。</div>';
+    }
+    var online = state.mode === 'online' && !state.combo.busy;
+    if (el.comboRun) el.comboRun.disabled = !online || !active;
+    if (el.comboRevoke) el.comboRevoke.disabled = !online || !active;
+    if (el.comboReissue) el.comboReissue.disabled = !online || active || !data.archived;
+    if (el.comboCard) el.comboCard.disabled = !online;
+    if (el.comboManual) el.comboManual.disabled = !online;
+  }
+
+  async function loadCombinedStatus() {
+    if (state.mode !== 'online' || !el.comboUser) return;
+    var uid = el.comboUser.value;
+    if (!uid) return;
+    try {
+      var data = await api('/api/combined/status?user_id=' + encodeURIComponent(uid));
+      state.combo.status = data;
+      if (!state.combo.latest) renderCombined(data);
+    } catch (error) { handleApiError(error); }
+  }
+
+  async function runCombined(method) {
+    if (state.mode !== 'online' || state.combo.busy) return;
+    var uid = el.comboUser ? el.comboUser.value : '';
+    if (!uid) { toast('请先选择操作身份。', 'error'); return; }
+    var body = { user_id: uid, method: method };
+    if (method === 'face') {
+      var sid = el.comboSample ? el.comboSample.value : '';
+      if (!sid) { toast('请选择组合核验样本。', 'error'); return; }
+      body.sample_id = sid;
+      body.consent = Boolean(el.comboConsent && el.comboConsent.checked);
+      body.notice = Boolean(el.comboNotice && el.comboNotice.checked);
+    } else {
+      body.valid = true;
+    }
+    state.combo.busy = true;
+    if (el.comboRun) setBusy(el.comboRun, true);
+    ['comboUser', 'comboSample', 'comboRun', 'comboRevoke', 'comboReissue', 'comboCard', 'comboManual'].forEach(function (key) { if (el[key]) el[key].disabled = true; });
+    try {
+      var result = await api('/api/combined/verify', { method: 'POST', body: body });
+      state.combo.latest = result;
+      state.combo.status = result;
+      renderCombined(result);
+    } catch (error) {
+      handleApiError(error);
+    } finally {
+      state.combo.busy = false;
+      if (el.comboRun) setBusy(el.comboRun, false);
+      renderCombined(state.combo.latest || state.combo.status);
+    }
+  }
+
+  async function handleCombinedRevoke() {
+    if (state.mode !== 'online' || state.combo.busy || !el.comboUser) return;
+    var uid = el.comboUser.value;
+    if (!uid) return;
+    var ok = await askConfirm({
+      title: '撤销组合身份？',
+      message: '将销毁方案 A 的密钥，并联动阻断方案 B/C 对该身份的人脸核验；之后可重新签发恢复。',
+      confirmLabel: '撤销并联动阻断'
+    });
+    if (!ok) return;
+    state.combo.busy = true;
+    try {
+      var result = await api('/api/combined/revoke', { method: 'POST', body: { user_id: uid } });
+      state.combo.status = result;
+      state.combo.latest = null;
+      renderCombined(result);
+      toast('A 密钥已销毁，B/C 组合链路已联动阻断。', 'success');
+    } catch (error) { handleApiError(error); }
+    finally { state.combo.busy = false; renderCombined(state.combo.status); }
+  }
+
+  async function handleCombinedReissue() {
+    if (state.mode !== 'online' || state.combo.busy || !el.comboUser) return;
+    var uid = el.comboUser.value;
+    if (!uid) return;
+    state.combo.busy = true;
+    try {
+      var result = await api('/api/combined/reissue', { method: 'POST', body: { user_id: uid } });
+      state.combo.status = result;
+      state.combo.latest = null;
+      renderCombined(result);
+      toast('已重新签发新密钥版本，B/C 下次核验将使用新模板。', 'success');
+    } catch (error) { handleApiError(error); }
+    finally { state.combo.busy = false; renderCombined(state.combo.status); }
+  }
+
   /* ----------------------------------------------------------- events and boot */
   async function refreshHealth() {
     if (state.mode !== 'online') { await connectLive(true); return; }
@@ -1556,6 +1769,21 @@
     if (el.cUser) el.cUser.addEventListener('change', function () { populateCSamples(); resetCResult(); });
     if (el.cSample) el.cSample.addEventListener('change', resetCResult);
     if (el.cRun) el.cRun.addEventListener('click', runCCompare);
+
+    if (el.comboUser) el.comboUser.addEventListener('change', function () {
+      populateComboSamples();
+      state.combo.status = null;
+      state.combo.latest = null;
+      loadCombinedStatus();
+    });
+    if (el.comboSample) el.comboSample.addEventListener('change', clearCombinedDecision);
+    if (el.comboConsent) el.comboConsent.addEventListener('change', clearCombinedDecision);
+    if (el.comboNotice) el.comboNotice.addEventListener('change', clearCombinedDecision);
+    if (el.comboRun) el.comboRun.addEventListener('click', function () { runCombined('face'); });
+    if (el.comboRevoke) el.comboRevoke.addEventListener('click', handleCombinedRevoke);
+    if (el.comboReissue) el.comboReissue.addEventListener('click', handleCombinedReissue);
+    if (el.comboCard) el.comboCard.addEventListener('click', function () { runCombined('card'); });
+    if (el.comboManual) el.comboManual.addEventListener('click', function () { runCombined('manual'); });
   }
 
   function init() {

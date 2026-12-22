@@ -27,6 +27,7 @@ models/*
 
 # Generated results (keep evidence you want to submit explicitly)
 results/*.json
+!results/lfw_evaluation.json
 results/*.csv
 results/*.png
 results/*.mp4

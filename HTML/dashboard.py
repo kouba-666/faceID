@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from copy import deepcopy
 from datetime import datetime, timezone
+import hashlib
 import importlib.util
 import json
 import math
@@ -23,6 +24,16 @@ WEB_DIR = Path(__file__).resolve().parent
 PROJECT_ROOT = WEB_DIR.parent
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
+
+REAL_PROFILE_FILE = "HTML/.local/real_profiles.json"
+REAL_UID_PREFIX = "real:"
+REAL_THRESHOLDS = {
+    "baseline": 0.28,
+    "scheme_a": 0.23,
+    "scheme_b": 0.22,
+    "scheme_c": 0.22,
+}
+REAL_THRESHOLD = REAL_THRESHOLDS["scheme_b"]
 
 from faceid.baseline import BaselineMatcher
 from faceid.config import (
@@ -42,6 +53,8 @@ from faceid.member_b import (
     ConsentContext,
     DoorAccessWorkflow,
     GateVerifier,
+    VerificationOutcome,
+    evaluate_request_policy,
 )
 from faceid.member_c import get_matcher, tenseal_available
 from faceid.similarity import normalize
@@ -161,6 +174,16 @@ class Dashboard:
         self._sample_meta: dict[str, dict[str, Any]] = {}
         self._intruder_ids: set[str] = set()
         self._gray_embeddings: dict[str, np.ndarray] = {}
+        self._real_signature: Any = None
+        self._real_profiles: dict[str, dict[str, Any]] = {}
+        self._real_a_engine: Any = None
+        self._real_a_history: dict[str, list[dict[str, Any]]] = {}
+        self._real_verifier: Any = None
+        self._real_audit_log: Any = None
+        self._real_workflow: Any = None
+        self._real_pending_reviews: dict[str, Any] = {}
+        self._real_gray_embeddings: dict[str, np.ndarray] = {}
+        self._combined_states: dict[str, dict[str, Any]] = {}
         self._build_metadata()
         self._initialize_matchers()
 
@@ -244,6 +267,173 @@ class Dashboard:
             require_separate_consent=True,
         )
 
+    # ------------------------------------------------------- real photo library
+    def _read_real_profiles(self) -> dict[str, dict[str, Any]]:
+        raw = self._load_json(REAL_PROFILE_FILE)
+        if not isinstance(raw, dict) or not isinstance(raw.get("profiles"), list):
+            return {}
+        profiles: dict[str, dict[str, Any]] = {}
+        for item in raw["profiles"]:
+            if not isinstance(item, dict):
+                continue
+            profile_id = str(item.get("id") or "").strip()
+            name = str(item.get("name") or "未命名").strip() or "未命名"
+            values = item.get("embedding")
+            if not profile_id or not isinstance(values, list):
+                continue
+            try:
+                embedding = normalize(np.asarray(values, dtype=np.float64))
+            except (TypeError, ValueError):
+                continue
+            if embedding.size != EMBEDDING_DIM:
+                continue
+            uid = REAL_UID_PREFIX + profile_id
+            profiles[uid] = {
+                "uid": uid,
+                "profile_id": profile_id,
+                "name": name,
+                "embedding": embedding,
+                "samples": int(item.get("samples", 1) or 1),
+                "liveness_level": str(item.get("liveness_level", "upload") or "upload"),
+                "created_at": str(item.get("created_at", "") or ""),
+                "updated_at": str(item.get("updated_at", "") or ""),
+            }
+        return profiles
+
+    def _ensure_real_state(self) -> dict[str, dict[str, Any]]:
+        profiles = self._read_real_profiles()
+        signature = tuple(
+            sorted(
+                (
+                    uid,
+                    p["name"],
+                    p["samples"],
+                    p["liveness_level"],
+                    p["updated_at"],
+                    tuple(round(float(x), 6) for x in p["embedding"]),
+                )
+                for uid, p in profiles.items()
+            )
+        )
+        if signature == self._real_signature and self._real_a_engine is not None:
+            return profiles
+        self._real_signature = signature
+        self._real_profiles = profiles
+        self._real_a_engine = CancelableTemplateEngine(
+            template_dim=TEMPLATE_DIM,
+            threshold=REAL_THRESHOLDS["scheme_a"],
+            deterministic_key_seed=b"exp5-faceid-web-real-demo-v1",
+        )
+        self._real_a_history = {}
+        for uid in sorted(profiles):
+            record = self._real_a_engine.enroll(uid, profiles[uid]["embedding"])
+            self._real_a_history[uid] = [{
+                "version": int(record.key_version),
+                "event": "真实照片库初始签发",
+                "created_at": _utc_now(),
+            }]
+        gallery = {uid: p["embedding"] for uid, p in profiles.items()}
+        self._real_verifier = GateVerifier(
+            gallery,
+            threshold=REAL_THRESHOLDS["scheme_b"],
+            gray_zone_margin=GRAY_ZONE_MARGIN,
+        )
+        self._real_audit_log = AuditLog(salt=b"exp5-faceid-web-real-audit-v1")
+        self._real_workflow = DoorAccessWorkflow(
+            self._real_verifier,
+            audit_log=self._real_audit_log,
+            require_separate_consent=True,
+        )
+        self._real_pending_reviews = {}
+        self._real_gray_embeddings = {}
+        target = float(
+            np.clip(REAL_THRESHOLDS["scheme_b"] - 0.5 * GRAY_ZONE_MARGIN, -1.0, 1.0)
+        )
+        for uid, p in profiles.items():
+            template = normalize(p["embedding"])
+            digest = hashlib.sha256(uid.encode("utf-8")).digest()
+            rng = np.random.default_rng(DEMO_SEED + int.from_bytes(digest[:4], "little"))
+            orthogonal = rng.normal(size=template.size)
+            orthogonal = orthogonal - np.dot(orthogonal, template) * template
+            orthogonal = normalize(orthogonal)
+            other_weight = float(np.sqrt(max(0.0, 1.0 - target * target)))
+            self._real_gray_embeddings[uid] = normalize(
+                target * template + other_weight * orthogonal
+            )
+        return profiles
+
+    def _is_real_uid(self, uid: str) -> bool:
+        return isinstance(uid, str) and uid.startswith(REAL_UID_PREFIX)
+
+    def _gallery_embedding(self, uid: str) -> np.ndarray:
+        if self._is_real_uid(uid):
+            profiles = self._ensure_real_state()
+            if uid not in profiles:
+                raise RequestError("真实照片库中不存在该身份，可能已被删除", 404)
+            return profiles[uid]["embedding"]
+        if uid not in self.dataset.gallery:
+            raise RequestError("声明身份未注册或不在演示数据中", 404)
+        return self.dataset.gallery[uid]
+
+    def _real_profile_public(self) -> list[dict[str, Any]]:
+        profiles = self._ensure_real_state()
+        return [
+            {
+                "uid": uid,
+                "profile_id": p["profile_id"],
+                "name": p["name"],
+                "label": f"{p['name']} · 真实照片库",
+                "samples": int(p["samples"]),
+                "liveness_level": p["liveness_level"],
+            }
+            for uid, p in sorted(profiles.items(), key=lambda kv: (kv[1]["name"], kv[0]))
+        ]
+
+    def _real_samples(self) -> list[dict[str, Any]]:
+        profiles = self._ensure_real_state()
+        ordered = sorted(profiles.items(), key=lambda kv: (kv[1]["name"], kv[0]))
+        rows: list[dict[str, Any]] = []
+        for uid, p in ordered:
+            pid = p["profile_id"]
+            name = p["name"]
+            rows.append({
+                "id": f"real-self:{pid}",
+                "user": uid,
+                "for_user": uid,
+                "condition": "real_registered",
+                "label": f"{name} · 已注册真实特征",
+                "condition_label": "真实注册特征（模板回放）",
+                "is_intruder": False,
+                "description": "来自真实照片识别库的已注册 ArcFace 特征；用于演示模板生命周期，不是独立新照片验证",
+                "data_source": "real_photo_library",
+            })
+            for source_uid, src in ordered:
+                if source_uid == uid:
+                    continue
+                rows.append({
+                    "id": f"real-cross:{pid}:{src['profile_id']}",
+                    "user": uid,
+                    "for_user": uid,
+                    "condition": "cross_real",
+                    "label": f"{src['name']} · 其他真实身份",
+                    "condition_label": "其他真实身份（跨身份核验）",
+                    "is_intruder": True,
+                    "description": "来源为真实照片库中另一份已注册特征，用于验证 1:1 核验拒绝其他身份",
+                    "data_source": "real_photo_library",
+                })
+            rows.append({
+                "id": "gray",
+                "user": uid,
+                "for_user": uid,
+                "condition": "gray_zone",
+                "label": f"{name} · 灰区复核样本",
+                "condition_label": CONDITION_LABELS["gray_zone"],
+                "is_intruder": False,
+                "description": "按真实特征校验阈值构造的灰区样本，必须转人工复核",
+                "data_source": "real_photo_library",
+            })
+        return rows
+
     # ---------------------------------------------------------------- helpers
     @property
     def _registered_ids(self) -> tuple[str, ...]:
@@ -253,6 +443,11 @@ class Dashboard:
         if not isinstance(raw, str) or not raw.strip():
             raise RequestError("请选择有效的声明身份")
         uid = raw.strip()
+        if self._is_real_uid(uid):
+            profiles = self._ensure_real_state()
+            if uid not in profiles:
+                raise RequestError("该真实照片库身份不存在或已被删除")
+            return uid
         if uid not in self.dataset.gallery:
             raise RequestError("声明身份未注册或不在演示数据中")
         return uid
@@ -261,6 +456,53 @@ class Dashboard:
         if not isinstance(sid, str) or not sid.strip() or len(sid) > 96:
             raise RequestError("请选择有效的探测样本")
         sid = sid.strip()
+        if self._is_real_uid(uid):
+            profiles = self._ensure_real_state()
+            if uid not in profiles:
+                raise RequestError("该真实照片库身份不存在或已被删除")
+            profile = profiles[uid]
+            if sid == "gray":
+                if mode != "face":
+                    raise RequestError("灰区复核样本仅用于方案 B 的人脸核验")
+                meta = next(
+                    (dict(row) for row in self._real_samples() if row["user"] == uid and row["id"] == "gray"),
+                    None,
+                )
+                if meta is None or uid not in self._real_gray_embeddings:
+                    raise RequestError("真实照片库灰区样本不可用")
+                return self._real_gray_embeddings[uid], meta
+            if sid.startswith("real-self:"):
+                profile_id = sid.split(":", 1)[1]
+                if profile_id != profile["profile_id"]:
+                    raise RequestError("真实样本与所选身份不匹配")
+                meta = next(
+                    (dict(row) for row in self._real_samples() if row["user"] == uid and row["id"] == sid),
+                    None,
+                )
+                if meta is None:
+                    raise RequestError("真实照片库样本不存在")
+                return profile["embedding"], meta
+            if sid.startswith("real-cross:"):
+                parts = sid.split(":", 2)
+                if len(parts) != 3:
+                    raise RequestError("真实跨身份样本格式无效")
+                _, claimed_pid, source_pid = parts
+                if claimed_pid != profile["profile_id"] or source_pid == claimed_pid:
+                    raise RequestError("真实跨身份样本与所选身份不匹配")
+                source = next(
+                    (item for item in profiles.values() if item["profile_id"] == source_pid),
+                    None,
+                )
+                if source is None:
+                    raise RequestError("真实跨身份样本来源不存在或已被删除")
+                meta = next(
+                    (dict(row) for row in self._real_samples() if row["user"] == uid and row["id"] == sid),
+                    None,
+                )
+                if meta is None:
+                    raise RequestError("真实跨身份样本不存在")
+                return source["embedding"], meta
+            raise RequestError("真实照片库身份只能选择对应真实特征样本")
         if sid == "gray":
             if mode != "face":
                 raise RequestError("灰区复核样本仅用于方案 B 的人脸核验")
@@ -268,6 +510,8 @@ class Dashboard:
                 raise RequestError("灰区样本必须绑定已注册身份")
             meta = dict(self._sample_meta[f"gray:{uid}"])
             return self._gray_embeddings[uid], meta
+        if sid.startswith("real-"):
+            raise RequestError("真实照片库样本必须搭配真实照片库身份")
         probe = self._probe_lookup.get(sid)
         if probe is None:
             raise RequestError("探测样本不存在")
@@ -291,11 +535,17 @@ class Dashboard:
         except (OSError, ValueError, json.JSONDecodeError):
             return None
 
+    def _evaluation_payload(self) -> tuple[str, dict[str, Any]] | None:
+        """优先读取真实 LFW 统一评测；旧合成快照仅作回退。"""
+        for relative in ("results/lfw_evaluation.json", "results/evaluation.json"):
+            raw = self._load_json(relative)
+            if isinstance(raw, dict) and isinstance(raw.get("schemes"), dict):
+                return relative, _deep_safe(raw)
+        return None
+
     def _evaluation(self) -> dict[str, Any] | None:
-        raw = self._load_json("results/evaluation.json")
-        if not isinstance(raw, dict) or not isinstance(raw.get("schemes"), dict):
-            return None
-        return _deep_safe(raw)
+        payload = self._evaluation_payload()
+        return payload[1] if payload is not None else None
 
     def _public_samples(self) -> list[dict[str, Any]]:
         result: list[dict[str, Any]] = []
@@ -305,6 +555,7 @@ class Dashboard:
             result.append(dict(self._sample_meta[probe.sample_id]))
         for uid in self.dataset.identity_ids:
             result.append(dict(self._sample_meta[f"gray:{uid}"]))
+        result.extend(self._real_samples())
         return result
 
     # ------------------------------------------------------------------- GET
@@ -315,12 +566,15 @@ class Dashboard:
             if path == "/api/overview":
                 return self.overview()
             if path == "/api/evaluation":
-                data = self._evaluation()
-                if data is None:
-                    raise RequestError("尚未找到 results/evaluation.json", 404)
-                return {"available": True, "source": "results/evaluation.json", "data": data}
+                payload = self._evaluation_payload()
+                if payload is None:
+                    raise RequestError("尚未找到 results/lfw_evaluation.json 或 results/evaluation.json", 404)
+                source, data = payload
+                return {"available": True, "source": source, "data": data}
             if path == "/api/reports":
                 return self.reports()
+            if path == "/api/combined/status":
+                return self._combined_status(params.get("user_id"))
             if path == "/api/photo/status":
                 return self._call_photo("status")
             if path == "/api/scheme-a/status":
@@ -345,6 +599,12 @@ class Dashboard:
                 return self._scheme_b_review(body)
             if path == "/api/scheme-c/compare":
                 return self._scheme_c_compare(body)
+            if path == "/api/combined/verify":
+                return self._combined_verify(body)
+            if path == "/api/combined/revoke":
+                return self._combined_revoke(body)
+            if path == "/api/combined/reissue":
+                return self._combined_reissue(body)
             if path == "/api/photo/identify":
                 return self._call_photo(
                     "identify",
@@ -404,27 +664,46 @@ class Dashboard:
             condition = item["condition"]
             condition_counts[condition] = condition_counts.get(condition, 0) + 1
         health = self.health()
+        real_profiles = self._real_profile_public()
+        real_count = len(real_profiles)
+        synthetic_count = len(self.dataset.identity_ids)
+        real_cross_count = real_count * max(0, real_count - 1)
+        evaluation_payload = self._evaluation_payload()
         return _deep_safe({
             "project": PROJECT_TITLE,
             "subtitle": PROJECT_SUBTITLE,
             "service_kind": "本地 Python API",
             "synthetic": True,
-            "dataset": "synthetic-demo-embeddings",
-            "dataset_label": "合成演示 Embedding",
-            "warning": "合成演示数据仅用于验证框架和指标口径，不可作为正式实验结论。",
+            "dataset": "synthetic-demo-embeddings + HTML/.local/real_profiles.json",
+            "dataset_label": "合成演示 + 真实照片库" if real_count else "合成演示 Embedding",
+            "warning": (
+                "实时交互同时包含合成演示身份与真实照片识别库已注册特征；综合评测页与实验报告使用 LFW 真实测量结果。"
+                if real_count
+                else "合成演示数据仅用于验证框架和指标口径，不可作为正式实验结论。"
+            ),
             "identities": list(self.dataset.identity_ids),
             "intruder_identities": sorted(self._intruder_ids),
+            "real_profiles": real_profiles,
+            "real_library": {
+                "available": bool(real_count),
+                "count": real_count,
+                "source": REAL_PROFILE_FILE,
+                "note": "来自“真实照片识别”页面已注册的 ArcFace 特征；仅返回昵称与身份 ID，不返回原图或向量。",
+            },
             "samples": samples,
             "counts": {
-                "identities": len(self.dataset.identity_ids),
-                "genuine_probes": len(self.dataset.probes),
-                "intruder_probes": len(self.dataset.intruder_probes),
-                "gray_probes": len(self.dataset.identity_ids),
+                "identities": synthetic_count + real_count,
+                "synthetic_identities": synthetic_count,
+                "real_profiles": real_count,
+                "genuine_probes": len(self.dataset.probes) + real_count,
+                "intruder_probes": len(self.dataset.intruder_probes) + real_cross_count,
+                "gray_probes": synthetic_count + real_count,
                 "total_samples": len(samples),
                 "by_condition": condition_counts,
             },
             "config": {
                 "threshold": self.threshold,
+                "real_thresholds": dict(REAL_THRESHOLDS),
                 "gray_zone_margin": GRAY_ZONE_MARGIN,
                 "gray_zone_lower_bound": self.verifier.gray_zone_lower_bound,
                 "embedding_dim": EMBEDDING_DIM,
@@ -435,12 +714,12 @@ class Dashboard:
                 "tenseal_installed": health["tenseal_installed"],
                 "real_ckks_available": health["tenseal_installed"],
                 "arcface_weights_present": health["arcface_weights_present"],
-                "note": "实时操作使用项目内置合成演示数据；历史 LFW 测量见实验报告。",
+                "note": "实时交互支持合成演示身份与真实照片识别库身份（A/B/C 均可用真实库）；综合评测页优先读取 LFW 真实测量（results/lfw_evaluation.json），历史 LFW 成员证据见实验报告。",
             },
-            "evaluation": self._evaluation(),
+            "evaluation": evaluation_payload[1] if evaluation_payload is not None else None,
             "source": {
-                "evaluation": "results/evaluation.json",
-                "samples": "faceid.demo_data.build_demo_dataset",
+                "evaluation": evaluation_payload[0] if evaluation_payload is not None else "results/lfw_evaluation.json",
+                "samples": "faceid.demo_data.build_demo_dataset + HTML/.local/real_profiles.json",
             },
         })
 
@@ -467,17 +746,364 @@ class Dashboard:
             "scope_note": "在全部已注册身份中搜索最相似模板",
         })
 
+    # ----------------------------------------------------------- combined mode
+    def _combined_state_for_uid(self, uid: str) -> tuple[str, dict[str, Any]]:
+        source = "real" if self._is_real_uid(uid) else "synthetic"
+        return source, self._ensure_combined_state(source)
+
+    def _ensure_combined_state(self, source: str) -> dict[str, Any]:
+        if source == "real":
+            profiles = self._ensure_real_state()
+            signature = self._real_signature
+            gallery = {uid: p["embedding"] for uid, p in profiles.items()}
+            threshold = REAL_THRESHOLDS["scheme_a"]
+            key_seed = b"exp5-faceid-web-combo-real-v1"
+            audit_salt = b"exp5-faceid-web-combo-real-audit-v1"
+        else:
+            signature = ("synthetic", tuple(self.dataset.identity_ids))
+            gallery = {uid: self.dataset.gallery[uid] for uid in self.dataset.identity_ids}
+            threshold = self.threshold
+            key_seed = b"exp5-faceid-web-combo-synth-v1"
+            audit_salt = b"exp5-faceid-web-combo-synth-audit-v1"
+        state = self._combined_states.get(source)
+        if state is not None and state["signature"] == signature and state["threshold"] == threshold:
+            return state
+        engine = CancelableTemplateEngine(
+            template_dim=TEMPLATE_DIM,
+            threshold=threshold,
+            deterministic_key_seed=key_seed,
+        )
+        history: dict[str, list[dict[str, Any]]] = {}
+        for uid in sorted(gallery):
+            record = engine.enroll(uid, gallery[uid])
+            history[uid] = [{
+                "version": int(record.key_version),
+                "event": "组合方案初始签发",
+                "created_at": _utc_now(),
+            }]
+        state = {
+            "source": source,
+            "signature": signature,
+            "gallery": gallery,
+            "threshold": float(threshold),
+            "gray_zone_margin": GRAY_ZONE_MARGIN,
+            "engine": engine,
+            "history": history,
+            "audit_log": AuditLog(salt=audit_salt),
+        }
+        self._combined_states[source] = state
+        return state
+
+    def _combined_gray_query(self, uid: str, state: dict[str, Any]) -> np.ndarray:
+        cache = state.setdefault("gray_embeddings", {})
+        if uid in cache:
+            return cache[uid]
+        engine = state["engine"]
+        record = engine.templates[uid]
+        key = engine.vault.get(uid, record.key_version)
+        raw_gallery = state["gallery"][uid]
+        matrix = engine._projection(uid, record.key_version, key, raw_gallery.size)
+        target = float(np.clip(
+            state["threshold"] - 0.5 * state["gray_zone_margin"], -1.0, 1.0
+        ))
+        unit = normalize(record.vector)
+        digest = hashlib.sha256(uid.encode("utf-8")).digest()
+        rng = np.random.default_rng(DEMO_SEED + int.from_bytes(digest[:4], "little"))
+        orthogonal = rng.normal(size=unit.size)
+        orthogonal = orthogonal - np.dot(orthogonal, unit) * unit
+        orthogonal = normalize(orthogonal)
+        other_weight = float(np.sqrt(max(0.0, 1.0 - target * target)))
+        target_projected = normalize(target * unit + other_weight * orthogonal)
+        raw_query = normalize(np.linalg.pinv(matrix) @ target_projected)
+        cache[uid] = raw_query
+        return raw_query
+
+    def _combined_audit_payload(self, state: dict[str, Any]) -> dict[str, Any]:
+        events = state["audit_log"].to_list()
+        return {
+            "events": _deep_safe(list(reversed(events[-10:]))),
+            "audit_summary": state["audit_log"].summary(),
+        }
+
+    def _combined_status_payload(self, uid: str, source: str, state: dict[str, Any]) -> dict[str, Any]:
+        engine = state["engine"]
+        active = uid in engine.templates
+        version = engine.vault.current_version(uid)
+        archived = engine.archived_template_count(uid)
+        record = engine.templates.get(uid)
+        template_bytes = int(record.vector.nbytes) if record is not None else 0
+        matcher_info: dict[str, Any] = {"initialized": self.matcher is not None}
+        if self.matcher is not None:
+            matcher_info.update({
+                "backend": str(getattr(self.matcher, "name", "unknown")),
+                "is_secure": bool(getattr(self.matcher, "is_secure", False)),
+            })
+        return _deep_safe({
+            "user_id": uid,
+            "data_source": "real_photo_library" if source == "real" else "synthetic_demo",
+            "source_label": "真实照片库（ArcFace 特征）" if source == "real" else "合成演示身份",
+            "active": active,
+            "version": int(version) if version is not None else None,
+            "archived": archived,
+            "history": deepcopy(state["history"].get(uid, [])),
+            "threshold": float(state["threshold"]),
+            "gray_zone_margin": float(state["gray_zone_margin"]),
+            "gray_zone_lower_bound": float(state["threshold"] - state["gray_zone_margin"]),
+            "a": {
+                "active": active,
+                "version": int(version) if version is not None else None,
+                "template_dim": TEMPLATE_DIM,
+                "template_bytes": template_bytes,
+                "key_bytes": 32 if version is not None else 0,
+            },
+            "b": {
+                "declared_identity": uid,
+                "comparison_scope": "1:1",
+                "candidate_count": 1,
+                "alternative_channels": ["card", "manual"],
+            },
+            "c": matcher_info,
+            "history_note": (
+                "组合方案：B 声明身份与 1:1 约束 → A 可撤销 256 维模板 → C CKKS 密态比对；A 撤销/重签会联动阻断或恢复 B/C。"
+            ),
+            "message": (
+                "组合链路就绪：B 1:1 → A 256 维模板 → C 密态比对"
+                if active
+                else "方案 A 密钥已销毁；组合模式联动阻断 B/C 的人脸核验，可重新签发或走替代通道"
+            ),
+            **self._combined_audit_payload(state),
+        })
+
+    def _combined_status(self, raw_uid: Any) -> dict[str, Any]:
+        uid = self._registered_uid(raw_uid)
+        source, state = self._combined_state_for_uid(uid)
+        if uid not in state["gallery"]:
+            raise RequestError("组合方案中不存在该身份", 404)
+        return self._combined_status_payload(uid, source, state)
+
+    def _combined_verify(self, body: dict[str, Any]) -> dict[str, Any]:
+        uid = self._registered_uid(body.get("user_id"))
+        method = _str_field(body, "method")
+        if method not in {"face", "card", "manual"}:
+            raise RequestError("method 必须是 face、card 或 manual")
+        source, state = self._combined_state_for_uid(uid)
+        engine = state["engine"]
+        sample_id: str | None = None
+        sample_meta: dict[str, Any] | None = None
+        query_embedding: np.ndarray | None = None
+        if method == "face":
+            sample_id = _str_field(body, "sample_id")
+            query_embedding, sample_meta = self._sample(uid, sample_id, mode="face")
+            if sample_id == "gray" and uid in engine.templates:
+                query_embedding = self._combined_gray_query(uid, state)
+            consent = _bool_field(body, "consent")
+            notice = _bool_field(body, "notice")
+            request = AccessRequest(
+                claimed_user_id=uid,
+                query_embedding=query_embedding,
+                purpose="door_access",
+                allow_face=True,
+                consent=ConsentContext(
+                    separate_consent=consent,
+                    notice_acknowledged=notice,
+                ),
+            )
+        else:
+            valid = _bool_field(body, "valid")
+            request = AccessRequest(
+                claimed_user_id=uid,
+                query_embedding=None,
+                purpose="door_access",
+                allow_face=False,
+                alternative_method=method,
+                credential_valid=valid,
+            )
+        policy = evaluate_request_policy(request, require_separate_consent=True)
+        artifact = None
+        if policy.route == "face":
+            if uid not in engine.templates:
+                outcome = VerificationOutcome(
+                    claimed_user_id=uid,
+                    score=None,
+                    granted=False,
+                    route="identity_revoked",
+                    reason="方案 A 的密钥已销毁；组合方案联动阻断 B/C 的人脸核验。",
+                    purpose=policy.purpose,
+                    uses_biometrics=False,
+                    required_steps=1,
+                    decision_code="IDENTITY_REVOKED",
+                    confidence_band="not_scored",
+                    next_action="reissue_template_or_use_alternative",
+                    comparison_scope="1:1",
+                    candidate_count=0,
+                )
+            else:
+                record = engine.templates[uid]
+                key = engine.vault.get(uid, record.key_version)
+                projected_query = engine.transform(
+                    query_embedding, uid, key, record.key_version
+                )
+                if self.matcher is None:
+                    self.matcher = get_matcher()
+                artifact = self.matcher.compare(record.vector, projected_query)
+                score = float(artifact.score)
+                threshold = float(state["threshold"])
+                lower = threshold - float(state["gray_zone_margin"])
+                if score >= threshold:
+                    route = "face"
+                    granted = True
+                    reason = "组合核验通过：B 声明 1:1 → A 256 维模板 → C 密态比对"
+                    decision_code = "COMBO_FACE_ACCEPTED"
+                    confidence = "high"
+                    next_action = "open_gate"
+                elif score >= lower:
+                    route = "manual_review"
+                    granted = False
+                    reason = "组合核验分数落在灰区：不自动放行，转人工/替代通道复核"
+                    decision_code = "COMBO_GRAY_ZONE_REVIEW"
+                    confidence = "gray"
+                    next_action = "use_alternative_or_manual_review"
+                else:
+                    route = "face_denied"
+                    granted = False
+                    reason = "组合核验相似度不足，拒绝通行"
+                    decision_code = "COMBO_FACE_REJECTED"
+                    confidence = "low"
+                    next_action = "try_alternative_or_contact_staff"
+                outcome = VerificationOutcome(
+                    claimed_user_id=uid,
+                    score=score,
+                    granted=granted,
+                    route=route,
+                    reason=reason,
+                    purpose=policy.purpose,
+                    uses_biometrics=True,
+                    required_steps=1,
+                    decision_code=decision_code,
+                    confidence_band=confidence,
+                    next_action=next_action,
+                    comparison_scope="1:1",
+                    candidate_count=1,
+                )
+        else:
+            next_action = (
+                "open_gate"
+                if policy.route == "card_or_manual"
+                else "contact_staff_or_correct_request"
+            )
+            outcome = VerificationOutcome(
+                claimed_user_id=uid,
+                score=None,
+                granted=bool(policy.allowed),
+                route=policy.route,
+                reason=policy.reason,
+                purpose=policy.purpose,
+                uses_biometrics=bool(policy.uses_biometrics),
+                required_steps=int(policy.required_steps),
+                decision_code=policy.decision_code,
+                confidence_band="not_scored",
+                next_action=next_action,
+                comparison_scope="1:1",
+                candidate_count=0,
+            )
+        event = state["audit_log"].record_outcome(uid, outcome)
+        status = self._combined_status_payload(uid, source, state)
+        c_payload: dict[str, Any] | None = None
+        if artifact is not None:
+            secure = bool(artifact.is_secure)
+            c_payload = {
+                "used": True,
+                "backend": str(artifact.backend),
+                "is_secure": secure,
+                "score": _finite(artifact.score),
+                "server_ms": _finite(artifact.server_ms),
+                "total_ms": _finite(artifact.total_ms),
+                "encrypt_ms": _finite(artifact.encrypt_ms),
+                "decrypt_ms": _finite(artifact.decrypt_ms),
+                "template_ciphertext_bytes": int(artifact.template_ciphertext_bytes),
+                "query_ciphertext_bytes": int(artifact.query_ciphertext_bytes),
+                "score_ciphertext_bytes": int(artifact.score_ciphertext_bytes),
+                "server_has_secret_key": artifact.server_has_secret_key,
+                "server_can_decrypt": artifact.server_can_decrypt,
+                "template_reused": bool(artifact.template_reused),
+                "boundary_verified": (
+                    artifact.server_has_secret_key is False
+                    and artifact.server_can_decrypt is False
+                    if secure
+                    else None
+                ),
+                "preview_hex": artifact.preview_bytes.hex() if secure else None,
+                "note": str(artifact.note),
+            }
+        status.update({
+            "sample_id": sample_id,
+            "method": method,
+            "sample_condition": None if sample_meta is None else sample_meta["condition"],
+            "condition_label": None if sample_meta is None else sample_meta["condition_label"],
+            "is_intruder": None if sample_meta is None else bool(sample_meta["is_intruder"]),
+            "granted": bool(outcome.granted),
+            "accepted": bool(outcome.granted),
+            "score": None if outcome.score is None else _finite(outcome.score),
+            "route": outcome.route,
+            "reason": outcome.reason,
+            "decision_code": outcome.decision_code,
+            "confidence_band": outcome.confidence_band,
+            "next_action": outcome.next_action,
+            "uses_biometrics": bool(outcome.uses_biometrics),
+            "required_steps": int(outcome.required_steps),
+            "comparison_scope": outcome.comparison_scope,
+            "candidate_count": int(outcome.candidate_count),
+            "event_id": event.event_id,
+            "c_result": c_payload,
+        })
+        return _deep_safe(status)
+
+    def _combined_revoke(self, body: dict[str, Any]) -> dict[str, Any]:
+        uid = self._registered_uid(body.get("user_id"))
+        source, state = self._combined_state_for_uid(uid)
+        engine = state["engine"]
+        if not engine.revoke(uid):
+            raise RequestError("该身份在组合方案中没有活动模板，不能重复撤销", 409)
+        state["history"].setdefault(uid, []).append({
+            "version": None,
+            "event": "撤销密钥（联动 B/C 阻断）",
+            "created_at": _utc_now(),
+        })
+        return self._combined_status_payload(uid, source, state)
+
+    def _combined_reissue(self, body: dict[str, Any]) -> dict[str, Any]:
+        uid = self._registered_uid(body.get("user_id"))
+        source, state = self._combined_state_for_uid(uid)
+        engine = state["engine"]
+        if uid in engine.templates:
+            raise RequestError("该身份在组合方案中已有活动模板，请先撤销再重新签发", 409)
+        record = engine.reissue(uid, state["gallery"][uid])
+        state["history"].setdefault(uid, []).append({
+            "version": int(record.key_version),
+            "event": "重新签发（B/C 下次核验使用新模板）",
+            "created_at": _utc_now(),
+        })
+        return self._combined_status_payload(uid, source, state)
+
     # -------------------------------------------------------------- scheme A
+    def _scheme_a_context(self, uid: str) -> tuple[Any, dict[str, list[dict[str, Any]]], float, bool]:
+        is_real = self._is_real_uid(uid)
+        if is_real:
+            profiles = self._ensure_real_state()
+            if uid not in profiles:
+                raise RequestError("真实照片库中不存在该身份", 404)
+            return self._real_a_engine, self._real_a_history, REAL_THRESHOLDS["scheme_a"], True
+        return self.engine, self._a_history, self.threshold, False
+
     def _scheme_a_payload(self, uid: str, sid: str) -> dict[str, Any]:
         embedding, meta = self._sample(uid, sid, mode="scheme")
-        active = uid in self.engine.templates
-        verification = self.engine.verify(uid, embedding)
-        version = self.engine.vault.current_version(uid)
-        archived = self.engine.archived_template_count(uid)
-        template_bytes = (
-            int(self.engine.templates[uid].vector.nbytes) if active else 0
-        )
-        history = deepcopy(self._a_history.get(uid, []))
+        engine, history_map, threshold, is_real = self._scheme_a_context(uid)
+        active = uid in engine.templates
+        verification = engine.verify(uid, embedding)
+        version = engine.vault.current_version(uid)
+        archived = engine.archived_template_count(uid)
+        template_bytes = int(engine.templates[uid].vector.nbytes) if active else 0
+        history = deepcopy(history_map.get(uid, []))
         if active:
             message = "活动模板可用，密钥版本有效"
         elif archived:
@@ -502,9 +1128,15 @@ class Dashboard:
             "template_bytes": template_bytes,
             "raw_bytes": EMBEDDING_DIM * 8,
             "key_bytes": 32 if version is not None else 0,
-            "threshold": self.threshold,
+            "threshold": threshold,
+            "data_source": "real_photo_library" if is_real else "synthetic_demo",
+            "source_label": "真实照片库（ArcFace 特征）" if is_real else "合成演示身份",
             "message": message,
-            "scope_note": "撤销与重新签发仅作用于方案 A 的内存状态；重启服务后恢复初始模板。",
+            "scope_note": (
+                "真实照片库模式：使用真实照片识别页已注册的 ArcFace 特征；撤销与重新签发仅作用于网页内存状态，不修改 real_profiles.json。"
+                if is_real
+                else "撤销与重新签发仅作用于方案 A 的内存状态；重启服务后恢复初始模板。"
+            ),
         })
 
     def _scheme_a_status(self, raw_uid: Any, raw_sid: Any) -> dict[str, Any]:
@@ -517,7 +1149,8 @@ class Dashboard:
         uid = self._registered_uid(body.get("user_id"))
         sid = _str_field(body, "sample_id")
         self._sample(uid, sid, mode="scheme")
-        if not self.engine.revoke(uid):
+        engine, _, _, _ = self._scheme_a_context(uid)
+        if not engine.revoke(uid):
             raise RequestError("该身份当前没有活动模板，不能重复撤销", 409)
         return self._scheme_a_payload(uid, sid)
 
@@ -525,39 +1158,87 @@ class Dashboard:
         uid = self._registered_uid(body.get("user_id"))
         sid = _str_field(body, "sample_id")
         self._sample(uid, sid, mode="scheme")
-        if uid in self.engine.templates:
+        engine, history_map, _, is_real = self._scheme_a_context(uid)
+        if uid in engine.templates:
             raise RequestError("该身份已有活动模板，请先撤销旧模板再重新签发", 409)
-        record = self.engine.reissue(uid, self.dataset.gallery[uid])
-        self._a_history.setdefault(uid, []).append({
+        gallery_embedding = self._gallery_embedding(uid)
+        record = engine.reissue(uid, gallery_embedding)
+        history_map.setdefault(uid, []).append({
             "version": int(record.key_version),
-            "event": "重新签发",
+            "event": "真实照片库重新签发" if is_real else "重新签发",
             "created_at": _utc_now(),
         })
         return self._scheme_a_payload(uid, sid)
 
     # -------------------------------------------------------------- scheme B
-    def _audit_events(self, limit: int = 12) -> list[dict[str, Any]]:
-        events = self.audit_log.to_list()
+    def _audit_events(self, limit: int = 12, audit_log: Any = None) -> list[dict[str, Any]]:
+        log = audit_log if audit_log is not None else self.audit_log
+        events = log.to_list()
         return _deep_safe(list(reversed(events[-limit:])))
 
+    @staticmethod
+    def _merge_audit_summaries(summaries: list[dict[str, Any]]) -> dict[str, Any]:
+        total = granted = denied = biometric = non_biometric = 0
+        routes: dict[str, int] = {}
+        for summary in summaries:
+            total += int(summary.get("total_events", 0))
+            granted += int(summary.get("granted_events", 0))
+            denied += int(summary.get("denied_events", 0))
+            biometric += int(summary.get("biometric_events", 0))
+            non_biometric += int(summary.get("non_biometric_events", 0))
+            for route, count in (summary.get("route_counts", {}) or {}).items():
+                routes[route] = routes.get(route, 0) + int(count)
+        return {
+            "total_events": total,
+            "granted_events": granted,
+            "denied_events": denied,
+            "biometric_events": biometric,
+            "non_biometric_events": non_biometric,
+            "route_counts": dict(sorted(routes.items())),
+        }
+
     def _scheme_b_status(self) -> dict[str, Any]:
+        self._ensure_real_state()
+        events = self.audit_log.to_list() + self._real_audit_log.to_list()
+        events.sort(key=lambda item: (item.created_at_utc, item.event_id), reverse=True)
+        summary = self._merge_audit_summaries([
+            self.audit_log.summary(),
+            self._real_audit_log.summary(),
+        ])
         return _deep_safe({
             "threshold": self.threshold,
+            "real_threshold": REAL_THRESHOLDS["scheme_b"],
             "gray_zone_margin": GRAY_ZONE_MARGIN,
             "gray_zone_lower_bound": self.verifier.gray_zone_lower_bound,
+            "real_gray_zone_lower_bound": self._real_verifier.gray_zone_lower_bound,
             "scope": self.verifier.scope_summary(),
-            "audit_summary": self.audit_log.summary(),
-            "events": self._audit_events(),
+            "real_scope": self._real_verifier.scope_summary(),
+            "audit_summary": summary,
+            "real_audit_summary": self._real_audit_log.summary(),
+            "events": _deep_safe(events[:12]),
             "require_separate_consent": True,
-            "pending_reviews": len(self._pending_reviews),
-            "note": "每个请求只与声明身份本人的一个模板比较；替代通道不采集人脸。",
+            "pending_reviews": len(self._pending_reviews) + len(self._real_pending_reviews),
+            "note": "每个请求只与声明身份本人的一个模板比较；真实照片库身份使用 ArcFace 特征与真实阈值，替代通道不采集人脸。",
         })
 
-    def _serialize_b_response(self, result: Any, uid: str) -> dict[str, Any]:
+    def _serialize_b_response(
+        self,
+        result: Any,
+        uid: str,
+        *,
+        threshold: float | None = None,
+        audit_log: Any = None,
+        verifier: Any = None,
+        pending: dict[str, Any] | None = None,
+        data_source: str = "synthetic_demo",
+    ) -> dict[str, Any]:
         outcome = result.outcome
+        log = audit_log if audit_log is not None else self.audit_log
+        active_verifier = verifier if verifier is not None else self.verifier
+        active_pending = self._pending_reviews if pending is None else pending
         event_id = outcome.audit_event_id or result.audit_event_id
-        if event_id is None and self.audit_log.last() is not None:
-            event_id = self.audit_log.last().event_id
+        if event_id is None and log.last() is not None:
+            event_id = log.last().event_id
         payload = {
             "user_id": uid,
             "granted": bool(outcome.granted),
@@ -574,16 +1255,36 @@ class Dashboard:
             "candidate_count": int(outcome.candidate_count),
             "event_id": event_id,
             "scope": result.scope,
-            "events": self._audit_events(),
-            "audit_summary": self.audit_log.summary(),
-            "threshold": self.threshold,
-            "gray_zone_lower_bound": self.verifier.gray_zone_lower_bound,
-            "can_review": outcome.route == "manual_review" and event_id in self._pending_reviews,
+            "events": self._audit_events(audit_log=log),
+            "audit_summary": log.summary(),
+            "threshold": self.threshold if threshold is None else threshold,
+            "gray_zone_lower_bound": active_verifier.gray_zone_lower_bound,
+            "can_review": outcome.route == "manual_review" and event_id in active_pending,
+            "data_source": data_source,
+            "source_label": "真实照片库（ArcFace 特征）" if data_source == "real_photo_library" else "合成演示身份",
         }
         return _deep_safe(payload)
 
     def _scheme_b_verify(self, body: dict[str, Any]) -> dict[str, Any]:
         uid = self._registered_uid(body.get("user_id"))
+        is_real = self._is_real_uid(uid)
+        if is_real:
+            profiles = self._ensure_real_state()
+            if uid not in profiles:
+                raise RequestError("真实照片库中不存在该身份", 404)
+            verifier = self._real_verifier
+            workflow = self._real_workflow
+            audit_log = self._real_audit_log
+            pending = self._real_pending_reviews
+            threshold = REAL_THRESHOLDS["scheme_b"]
+            data_source = "real_photo_library"
+        else:
+            verifier = self.verifier
+            workflow = self.workflow
+            audit_log = self.audit_log
+            pending = self._pending_reviews
+            threshold = self.threshold
+            data_source = "synthetic_demo"
         method = _str_field(body, "method")
         if method not in {"face", "card", "manual"}:
             raise RequestError("method 必须是 face、card 或 manual")
@@ -612,33 +1313,67 @@ class Dashboard:
                 alternative_method=method,
                 credential_valid=valid,
             )
-        result = self.workflow.process(request)
+        result = workflow.process(request)
         if result.outcome.route == "manual_review":
             event_id = result.outcome.audit_event_id or result.audit_event_id
             if event_id:
-                self._pending_reviews[event_id] = result
-        return self._serialize_b_response(result, uid)
+                pending[event_id] = result
+        return self._serialize_b_response(
+            result,
+            uid,
+            threshold=threshold,
+            audit_log=audit_log,
+            verifier=verifier,
+            pending=pending,
+            data_source=data_source,
+        )
 
     def _scheme_b_review(self, body: dict[str, Any]) -> dict[str, Any]:
         event_id = _str_field(body, "event_id")
         valid = _bool_field(body, "valid")
-        if event_id not in self._pending_reviews:
+        if event_id in self._pending_reviews:
+            stored = self._pending_reviews[event_id]
+            workflow = self.workflow
+            pending = self._pending_reviews
+            audit_log = self.audit_log
+            verifier = self.verifier
+            threshold = self.threshold
+            data_source = "synthetic_demo"
+        elif event_id in self._real_pending_reviews:
+            stored = self._real_pending_reviews[event_id]
+            workflow = self._real_workflow
+            pending = self._real_pending_reviews
+            audit_log = self._real_audit_log
+            verifier = self._real_verifier
+            threshold = REAL_THRESHOLDS["scheme_b"]
+            data_source = "real_photo_library"
+        else:
             raise RequestError("该灰区事件不存在、已复核或已过期，不能重复处理", 409)
-        stored = self._pending_reviews[event_id]
-        decision = self.workflow.resolve_gray_zone(
+        decision = workflow.resolve_gray_zone(
             stored, method="manual", credential_valid=valid
         )
-        del self._pending_reviews[event_id]
-        return self._serialize_b_response(decision, stored.outcome.claimed_user_id)
+        del pending[event_id]
+        return self._serialize_b_response(
+            decision,
+            stored.outcome.claimed_user_id,
+            threshold=threshold,
+            audit_log=audit_log,
+            verifier=verifier,
+            pending=pending,
+            data_source=data_source,
+        )
 
     # -------------------------------------------------------------- scheme C
     def _scheme_c_compare(self, body: dict[str, Any]) -> dict[str, Any]:
         uid = self._registered_uid(body.get("user_id"))
         sid = _str_field(body, "sample_id")
         embedding, meta = self._sample(uid, sid, mode="scheme")
+        is_real = self._is_real_uid(uid)
+        threshold = REAL_THRESHOLDS["scheme_c"] if is_real else self.threshold
+        template_embedding = self._gallery_embedding(uid)
         if self.matcher is None:
             self.matcher = get_matcher()
-        artifact = self.matcher.compare(self.dataset.gallery[uid], embedding)
+        artifact = self.matcher.compare(template_embedding, embedding)
         secure = bool(artifact.is_secure)
         payload: dict[str, Any] = {
             "user_id": uid,
@@ -649,8 +1384,10 @@ class Dashboard:
             "backend": str(artifact.backend),
             "is_secure": secure,
             "score": _finite(artifact.score),
-            "accepted": float(artifact.score) >= self.threshold,
-            "threshold": self.threshold,
+            "accepted": float(artifact.score) >= threshold,
+            "threshold": threshold,
+            "data_source": "real_photo_library" if is_real else "synthetic_demo",
+            "source_label": "真实照片库（ArcFace 特征）" if is_real else "合成演示身份",
             "server_ms": _finite(artifact.server_ms),
             "total_ms": _finite(artifact.total_ms),
             "note": str(artifact.note),
@@ -830,6 +1567,7 @@ class Dashboard:
                 ],
             },
         ]
+        is_synthetic = bool(meta.get("is_synthetic", True))
         return _deep_safe({
             "id": "b",
             "member": "B",
@@ -837,16 +1575,20 @@ class Dashboard:
             "subtitle": "流程与合规层 · 独立方案 B",
             "available": True,
             "dataset": meta.get("dataset", "synthetic-demo-embeddings"),
-            "dataset_badge": "合成演示 · 流程验证",
-            "is_synthetic": bool(meta.get("is_synthetic", True)),
-            "warning": str(meta.get("warning", "合成演示摘要")),
-            "tag": "合成流程证据",
+            "dataset_badge": "合成演示 · 流程验证" if is_synthetic else "LFW 公开照片 · ArcFace · 真实测量",
+            "is_synthetic": is_synthetic,
+            "warning": str(meta.get("warning", "合成演示摘要" if is_synthetic else "LFW 真实测量摘要")),
+            "tag": "合成流程证据" if is_synthetic else "真实 LFW 实测证据",
             "metrics": metrics,
             "sections": sections,
             "checks": self._checks(raw.get("checks")),
             "all_passed": bool(raw.get("all_passed", False)),
             "source": source,
-            "note": "该报告验证 1:1 流程与治理控制，不能代替正式人群公平性实验。",
+            "note": (
+                "该报告验证 1:1 流程与治理控制，不能代替正式人群公平性实验。"
+                if is_synthetic
+                else "真实 LFW 公开照片测量：与 A 同划分、同 ArcFace 特征，阈值在验证集选定后冻结；合成交互页与正式证据分开标注。"
+            ),
         })
 
     @staticmethod
@@ -901,6 +1643,7 @@ class Dashboard:
                 ],
             },
         ]
+        is_synthetic = bool(meta.get("is_synthetic", True))
         return _deep_safe({
             "id": "c",
             "member": "C",
@@ -908,16 +1651,20 @@ class Dashboard:
             "subtitle": "密码计算层 · 独立方案 C",
             "available": True,
             "dataset": meta.get("dataset", "synthetic-demo-embeddings"),
-            "dataset_badge": "合成向量 · TenSEAL-CKKS",
-            "is_synthetic": bool(meta.get("is_synthetic", True)),
-            "warning": str(meta.get("warning", "合成演示摘要")),
-            "tag": "真实 CKKS 历史证据",
+            "dataset_badge": "合成向量 · TenSEAL-CKKS" if is_synthetic else "LFW 公开照片 · TenSEAL-CKKS",
+            "is_synthetic": is_synthetic,
+            "warning": str(meta.get("warning", "合成演示摘要" if is_synthetic else "LFW 真实测量摘要")),
+            "tag": "真实 CKKS 历史证据" if is_synthetic else "真实 LFW + CKKS 实测证据",
             "metrics": metrics,
             "sections": sections,
             "checks": self._checks(raw.get("checks")),
             "all_passed": bool(raw.get("all_passed", False)),
             "source": source,
-            "note": "当前网页的实时密态比对会单独声明实际后端；若 TenSEAL 不可用将明确标注为未加密模拟。",
+            "note": (
+                "当前网页的实时密态比对会单独声明实际后端；若 TenSEAL 不可用将明确标注为未加密模拟。"
+                if is_synthetic
+                else "真实 LFW 公开照片 + TenSEAL-CKKS；阈值在验证集选定后冻结。合成交互页与正式证据分开标注。"
+            ),
         })
 
     def reports(self) -> dict[str, Any]:

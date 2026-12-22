@@ -1,103 +1,79 @@
 # 成员 B 工作包：声明式 1:1 核验 + 同等替代通道
 
-本目录是成员 B 的一步到位交付包，**只修改本目录内文件**，不触碰 A、C 或仓库其他模块。原有 `GateVerifier` / `VerificationOutcome` 接口保持兼容，同时把策略、灰区复核、同意/告知、目的限制、最小化审计、阈值校准、公平性统计和一键演示全部封装完成。
+本目录是成员 B 的完整独立工作区，只修改本目录内文件。`evidence/demo_results.json` 与 `evidence/audit_log.json` 已更新为 **LFW-deepfunneled 公开照片 + ArcFace R50 的真实测量**，与成员 A 使用同一数据划分和同一阈值选择方法。合成 embedding 仅保留在原有实时演示/单元自测模式中。
 
 ## 文件说明
 
 | 文件 | 作用 |
 |---|---|
 | `verify.py` | 核心门禁器：1:1 核验、灰区、替代通道、目的限制、同意/告知保护、最小化审计挂接 |
-| `policy.py` | 可执行策略层：`AccessRequest`、`ConsentContext`、策略矩阵 |
+| `policy.py` | 策略层：`AccessRequest`、`ConsentContext`、策略矩阵 |
 | `audit.py` | 最小化审计日志：只记录决定元数据，不保存原图、embedding、完整身份号 |
-| `workflow.py` | 一键流程：策略检查 → 1:1/替代通道 → 灰区复核 → 审计 |
-| `fairness.py` | FAR/FRR、条件公平性、阈值扫描/校准、1:N→1:1 范围缩减 |
-| `demo.py` | 一键实操演示与证据导出 |
+| `workflow.py` | 端到端流程：策略检查 → 1:1/替代通道 → 灰区复核 → 审计 |
+| `fairness.py` | FAR/FRR、条件公平性、阈值扫描、1:N→1:1 范围缩减 |
+| `lfw_eval.py` | **真实 LFW 测量入口**：复用 A 的划分/ArcFace/阈值选择，生成真实 B 证据 |
+| `demo.py` | 原合成交互演示与自检，保留用于网页实时演示 |
 | `selftest.py` | 本目录独立的 8 项单元自测，不修改仓库 `tests/` |
-| `__main__.py` | 支持 `python -m faceid.member_b` 直接运行 |
-| `evidence/demo_results.json` | 完整合成演示证据（含场景、阈值曲线、审计、报告摘要） |
-| `evidence/audit_log.json` | 单独导出的最小化审计日志证据 |
-| `B_REPORT_DRAFT.md` / `REPORT_DRAFT.md` | 报告材料、条款底稿、PIA、实操脚本与个人体会 |
+| `evidence/demo_results.json` | 当前最终 B 证据：LFW 真实测量（`is_synthetic=false`） |
+| `evidence/audit_log.json` | 当前最终最小化审计日志证据（对应 LFW 测试场景） |
 
-## 方案 B 完整能力
+## 当前最终结果：LFW 真实测量
 
-1. **1:N → 1:1**：学生先刷卡/扫码声明身份，摄像头只与声明身份本人的模板比较；6 个原型身份时每次请求由 6 次比较降为 1 次。
-2. **灰区不自动放行**：分数在 `[threshold-gray_margin, threshold)` 内时返回 `manual_review`，可继续转人工/替代通道复核。
-3. **拒绝刷脸权利**：`allow_face=False` 时走 `card_or_manual`，`uses_biometrics=False`、`required_steps=1`，不因拒绝刷脸降低通行权。
-4. **安全底线**：替代凭证无效返回 `alternative_denied`，不能以“便利”绕过核验。
-5. **目的限制**：`purpose` 只允许 `door_access`；`attendance_tracking` 等目的外调用在进入人脸比对前返回 `purpose_out_of_scope`。
-6. **单独同意与告知**：开启 `require_separate_consent=True` 后，缺少单独同意返回 `consent_required`、未确认告知返回 `notice_required`，均不触发生物特征处理。
-7. **最小化审计**：记录 `route/granted/decision_code/confidence_band/uses_biometrics/required_steps/score(若有)/reason`；身份号先哈希成 subject token，不记录原图或 embedding。
-8. **阈值校准**：合成演示上扫描 0.55–0.80，在 `max_far≤0.01`、`min_tar≥0.95` 约束下推荐阈值 0.68（只用于演示）。
-9. **独立自测**：8 项 `unittest` 覆盖边界、灰区、目的、同意、审计、阈值等；仓库原 `pytest` 17 项仍全部通过。
+- 数据：LFW-deepfunneled，ArcFace R50（512 维），seed `20261215`
+- 划分：与 A 相同（fit 400；val 60 已注册 + 30 冒名；test 120 已注册 + 60 冒名）
+- 实际样本：val 166 真人 probes + 177 冒名 probes；test 460 真人 probes + 293 冒名 probes
+- 阈值：B 使用声明的 1:1 得分，在验证集按与 A 相同的 `max_balanced_accuracy` 规则选出 `0.22`，冻结后用于测试集
+- 验证集：FAR `0.1073`、FRR `0.0663`、balanced accuracy `0.9132`、AUC `0.9648`
+- 测试集：任务成功率 `0.9084`、balanced accuracy `0.9033`、FAR `0.1195`、FRR `0.0739`、TAR `0.9261`
+- 灰区：阈值 0.22、灰区宽度 0.06；测试集真人样本中 `4.78%` 进入 `manual_review`
+- 测试路由：`face=461`、`face_denied=196`、`manual_review=96`
+- 条件公平性：`normal` FRR `0.0616`（276 样本）、`low_quality` FRR `0.0924`（184 样本），差 `0.0308`
+- 1:N → 1:1：120 个注册身份时比较次数从 `120` 降为 `1`，减少 `119` 次（`99.17%`）
+- 治理自检：8/8 PASS；完整场景检查 13/13 PASS；`all_passed=true`
+
+### 与 A 同表参考
+
+同批 LFW 测试集由 `run_full_evaluation` 重新计算：
+
+| 口径 | 阈值 | 成功率 | FAR | FRR |
+|---|---:|---:|---:|---:|
+| A 参考：原方案 1:1 | 0.28 | 0.9708 | 0.0137 | 0.0391 |
+| A 方案：可撤销模板 | 0.23 | 0.8765 | 0.1638 | 0.0978 |
+| B 主张量（自身验证阈值） | 0.22 | 0.9084 | 0.1195 | 0.0739 |
+| B 在 A 基线阈值 0.28 下的参考 | 0.28 | 0.9203 | 0.0137 | 0.1217 |
+
+> B 的 1:1 得分定义（只与声明身份模板比较）与 A baseline 的得分定义不同，因此各自在验证集选阈值；证据里同时给出 A reference 与“B at A threshold”参考，避免口径混淆。
 
 ## 运行方式
 
-在项目根目录执行（本机可用 `D:\anaconda3\python.exe`；若环境已配置可直接 `python`）：
+在项目根目录执行（真实 LFW 需要已安装的 `faceid311` 环境）：
 
 ```powershell
-# 一键演示 + 全部自检
-& 'D:\anaconda3\python.exe' -m faceid.member_b
-
-# 重新生成完整证据与审计日志（只写 member_b/evidence）
-& 'D:\anaconda3\python.exe' -m faceid.member_b `
+# 重新生成 B 的真实 LFW 证据（最终提交用）
+& 'D:\anaconda3\envs\faceid311\python.exe' -m faceid.member_b.lfw_eval `
     --output faceid\member_b\evidence\demo_results.json `
     --audit-output faceid\member_b\evidence\audit_log.json
 
+# 合成交互演示（网页/自测仍可用）
+& 'D:\anaconda3\envs\faceid311\python.exe' -m faceid.member_b
+
 # 成员 B 独立自测
-& 'D:\anaconda3\python.exe' -m unittest faceid.member_b.selftest -v
+& 'D:\anaconda3\envs\faceid311\python.exe' -m unittest faceid.member_b.selftest -v
 
-# 全组原有测试（不修改 tests/）
-& 'D:\anaconda3\python.exe' -m pytest tests\test_member_b.py -q
-
-# 展示台：原有 app.py 的 B 页签会自动使用本模块
-& 'D:\anaconda3\python.exe' -m streamlit run app.py
+# 全组测试
+& 'D:\anaconda3\envs\faceid311\python.exe' -m pytest
 ```
 
-## API 速览
+`lfw_eval.py` 优先读取 `data/processed/lfw_arcface_eval_seed20261215.pkl` 缓存；缓存不存在时会自动调用成员 A 的 `lfw_data`/ArcFace 代码重新生成。
 
-```python
-from faceid.member_b import (
-    AccessRequest,
-    AuditLog,
-    ConsentContext,
-    DoorAccessWorkflow,
-    GateVerifier,
-)
+## 方案 B 的核心设计
 
-verifier = GateVerifier(templates, threshold=0.68, gray_zone_margin=0.06)
-audit = AuditLog(salt=b"demo-salt")
-workflow = DoorAccessWorkflow(verifier, audit_log=audit, require_separate_consent=True)
+1. **1:N → 1:1**：学生先声明身份，只与本人模板比较一次；
+2. **灰区不自动放行**：`[threshold-margin, threshold)` 转 `manual_review`，复核后才可放行；
+3. **同等替代通道**：拒绝刷脸走 `card_or_manual`，`uses_biometrics=False`、`required_steps=1`；无效卡拒绝；
+4. **目的限制**：只允许 `door_access`，目的外调用 `purpose_out_of_scope`；
+5. **单独同意/告知**：可开启检查，缺失返回 `consent_required`/`notice_required`，不启动人脸比对；
+6. **最小化审计**：不记录原图、embedding 或完整用户 ID，只记录决定元数据。
 
-# 带刷脸
-flow = workflow.process_face("S01", query_embedding, separate_consent=True, notice_acknowledged=True)
-
-# 拒绝刷脸 / 人工 / 无效卡
-alt_card = workflow.process_alternative("S01", method="card", credential_valid=True)
-alt_manual = workflow.process_alternative("S01", method="manual")
-alt_invalid = workflow.process_alternative("S01", credential_valid=False)
-
-# 灰区复核
-if flow.outcome.route == "manual_review":
-    resolved = workflow.resolve_gray_zone(flow, method="manual")
-```
-
-`VerificationOutcome` 字段：`claimed_user_id, score, granted, route, reason, purpose, uses_biometrics, required_steps, decision_code, confidence_band, next_action, comparison_scope, candidate_count, audit_event_id`。
-
-主要路由：`face`（放行）、`manual_review`（灰区转复核）、`face_denied`（拒绝）、`card_or_manual`（替代通道放行）、`alternative_denied`（替代凭证无效）、`purpose_out_of_scope`（目的外阻断）、`consent_required`、`notice_required`、`unknown_identity`。
-
-## 当前合成演示结果
-
-来源：`evidence/demo_results.json` 与 `evidence/audit_log.json`；种子 `20261215`；阈值 `0.68`；灰区 `0.06`。
-
-- 真人正常样本：原方案预测 `S01` score `0.943`；方案 B 1:1 score `0.943`、`route=face`、`granted=True`。
-- 冒名样本声称 `S01`：score `0.039`、`route=face_denied`、`granted=False`。
-- 灰区构造样本：score `0.650`、`route=manual_review`；复核后 `route=card_or_manual`、`granted=True`。
-- 拒绝刷脸/人工：`uses_biometrics=False`、`required_steps=1`、放行；无效卡 `alternative_denied`。
-- 合规自检：8 项治理检查全部 PASS；完整场景检查 11 项全部通过。
-- 统一指标：success `1.000`、FAR `0.000`、FRR `0.000`、最大组间 FRR 差 `0.000`、`route_counts={'face':24,'face_denied':4}`。
-- 检索范围：6 个注册身份时，从 6 次比较降为 1 次（减少 5 次）。
-- 审计摘要：10 条事件，放行 4、拒绝 6；生物特征事件 3、非生物特征事件 7；事件中不含原图、embedding、完整用户 ID。
-- 合成数据阈值校准：在 `max_far≤0.01, min_tar≥0.95` 约束下推荐 `0.68`。
-
-> 警告：以上全部来自合成 embedding，只用于证明流程与代码可以运行；不等同于真实精度、真实公平或真实法律结论。正式报告必须等 A 提供公开真实数据/模型并冻结测试集、由全组统一阈值后重新运行。单独方案 B 仍保存明文模板，需与 A、C 组合。
+> 证据已经切换为真实 LFW；网页中的“方案 B”交互页仍是合成演示数据，报告页读取的是当前真实 LFW 证据。B 单独仍存明文模板，完整方案应与 A/C 组合。
 

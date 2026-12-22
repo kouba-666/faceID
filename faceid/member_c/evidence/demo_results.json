@@ -2,14 +2,14 @@
   "metadata": {
     "member": "C",
     "scheme": "CKKS 密态相似度（服务端只算密文）",
-    "dataset": "synthetic-demo-embeddings",
-    "is_synthetic": true,
-    "warning": "合成演示结果仅用于验证成员 C 的实现与流程，不能作为正式实验结论；正式数据待成员 A 接入公开人脸数据与模型后重跑。",
+    "dataset": "LFW-deepfunneled",
+    "is_synthetic": false,
+    "warning": "本结果基于 LFW-deepfunneled 公开照片与 ArcFace R50 的真实测量；密态计算使用真实 TenSEAL-CKKS；阈值仅在验证集选定后冻结。",
     "seed": 20261215,
-    "threshold": 0.68,
+    "threshold": 0.22000000000000108,
     "embedding_dim": 512,
     "python_version": "3.11.18",
-    "platform": "Windows-10-10.0.22631-SP0",
+    "platform": "Windows-10-10.0.26200-SP0",
     "backend": "TenSEAL-CKKS",
     "is_secure_backend": true,
     "tenseal_version": "0.3.18",
@@ -23,50 +23,145 @@
         60
       ],
       "global_scale_bits": 40
+    },
+    "embedder": {
+      "name": "arcface-r50-onnx",
+      "output_dim": 512,
+      "note": "ArcFace ResNet50（InsightFace buffalo_l w600k_r50），ONNX 推理；LFW deepfunneled 已对齐"
+    },
+    "data": {
+      "root": "D:\\github\\faceID\\faceID\\data\\raw\\lfw-deepfunneled",
+      "identities_with_2plus_images": 1680,
+      "split": {
+        "fit_identities": 400,
+        "fit_images": 2048,
+        "val_enrolled_identities": 60,
+        "val_intruder_identities": 30,
+        "test_enrolled_identities": 120,
+        "test_intruder_identities": 60
+      },
+      "n_val_probes": 166,
+      "n_val_intruder_probes": 177,
+      "n_test_probes": 460,
+      "n_test_intruder_probes": 293
+    },
+    "threshold_selection": {
+      "threshold": 0.22000000000000108,
+      "criterion": "max_balanced_accuracy",
+      "val_far": 0.10734463276836158,
+      "val_frr": 0.06626506024096386,
+      "val_balanced_accuracy": 0.9131951534953373,
+      "val_auc": 0.9648083860867198,
+      "selected_on": "validation",
+      "validation_max_score_error": 2.003851691478181e-06
+    },
+    "a_reference": {
+      "baseline_threshold": 0.28000000000000114,
+      "scheme_a_threshold": 0.2300000000000011,
+      "baseline_test_results": {
+        "threshold": 0.28000000000000114,
+        "task_success_rate": 0.9707835325365206,
+        "far": 0.013651877133105802,
+        "frr": 0.0391304347826087,
+        "balanced_accuracy": 0.9736088440421428,
+        "auc": 0.9951253895236682,
+        "rank1_accuracy": 0.7347826086956522,
+        "avg_latency_ms": 0.6858487372320011,
+        "template_bytes": 4096,
+        "stores_plaintext_template": true,
+        "fairness": {
+          "normal": 0.018115942028985508,
+          "low_quality": 0.07065217391304347,
+          "frr_gap": 0.05253623188405797
+        },
+        "impostor_scope": "1:1（与方案 A 同口径）",
+        "reference_1toN": {
+          "note": "1:N 口径：对全部注册模板取最高分，FAR 天然高于 1:1，仅供参考",
+          "far": 0.8464163822525598,
+          "frr": 0.0391304347826087,
+          "auc": 0.7884552604243953
+        }
+      },
+      "scheme_a_test_results": {
+        "threshold": 0.2300000000000011,
+        "task_success_rate": 0.8764940239043825,
+        "far": 0.16382252559726962,
+        "frr": 0.09782608695652174,
+        "balanced_accuracy": 0.8691756937231043,
+        "auc": 0.9532942573082059,
+        "avg_latency_ms": 0.03772456839601515,
+        "template_bytes": 2048,
+        "key_bytes": 32,
+        "stores_plaintext_template": false,
+        "impostor_scope": "1:1（与基线同口径）",
+        "fairness": {
+          "normal": 0.09057971014492754,
+          "low_quality": 0.10869565217391304,
+          "frr_gap": 0.018115942028985504
+        },
+        "revocation": {
+          "before_revoke_accepted": true,
+          "before_revoke_score": 0.37473054354954105,
+          "revoke_succeeded": true,
+          "after_revoke_accepted": false,
+          "after_revoke_status": "revoked",
+          "after_revoke_score": null,
+          "archived_templates": 1,
+          "reissued_key_version": 2,
+          "after_reissue_accepted": true,
+          "after_reissue_score": 0.455656659088713,
+          "revocation_verified": true
+        },
+        "unlinkability": {
+          "cross_key_similarity_abs": 0.06051363333483917,
+          "old_vs_new_template_similarity_abs": 0.05291475656596801,
+          "note": "越接近 0 说明旧模板与新模板越不可关联"
+        }
+      }
     }
   },
   "scenario_results": {
     "genuine_query": {
-      "user_id": "S01",
-      "sample_id": "S01-normal-1",
+      "user_id": "S001",
+      "sample_id": "S001-probe-01",
       "condition": "normal",
-      "plaintext_score": 0.9426437040369474,
-      "ciphertext_score": 0.9426436779790482,
-      "abs_score_error": 2.6057899171760823e-08,
-      "threshold": 0.68,
+      "plaintext_score": 0.4328139679639253,
+      "ciphertext_score": 0.4328158695508367,
+      "abs_score_error": 1.901586911379205e-06,
+      "threshold": 0.22000000000000108,
       "decision": "accept",
-      "server_ms": 10.746700000026976,
-      "total_ms": 14.989300000024741,
-      "encrypt_ms": 3.302099999928032,
-      "decrypt_ms": 0.9336999999050022,
-      "template_ciphertext_bytes": 331676,
-      "query_ciphertext_bytes": 331592,
-      "score_ciphertext_bytes": 235079,
-      "ciphertext_preview_hex": "0a028004128b9f145ea11004030200008b0f05000000000028b52ffda0610006",
+      "server_ms": 10.432899987790734,
+      "total_ms": 14.809499960392714,
+      "encrypt_ms": 3.6663999781012535,
+      "decrypt_ms": 0.7084999815560877,
+      "template_ciphertext_bytes": 331253,
+      "query_ciphertext_bytes": 331616,
+      "score_ciphertext_bytes": 234793,
+      "ciphertext_preview_hex": "0a02800412e49b145ea1100403020000e40d05000000000028b52ffda0610006",
       "backend": "TenSEAL-CKKS",
       "is_secure": true,
       "note": "真实 CKKS 密文比对；模板密文注册一次后复用，服务端上下文不含私钥，只做密文内积并返回密文分数。"
     },
     "impostor_query": {
-      "claimed_user_id": "S01",
-      "sample_id": "X01-intruder-1",
-      "plaintext_score": 0.038980918117884275,
-      "ciphertext_score": 0.03898044140821637,
-      "abs_score_error": 4.7670966790702707e-07,
-      "threshold": 0.68,
+      "claimed_user_id": "S001",
+      "sample_id": "X001-intruder-01",
+      "plaintext_score": 0.1271621210628112,
+      "ciphertext_score": 0.12716375311183875,
+      "abs_score_error": 1.6320490275611998e-06,
+      "threshold": 0.22000000000000108,
       "decision": "reject",
-      "server_ms": 10.188400000060938,
-      "total_ms": 14.460500000041066
+      "server_ms": 10.22170000942424,
+      "total_ms": 14.412000018637627
     }
   },
   "key_boundary_audit": {
     "client_has_secret_key": true,
     "server_has_secret_key": false,
     "server_can_decrypt_score": false,
-    "server_stored_template_count": 7,
-    "public_context_bytes": 35289370,
-    "ciphertext_vs_plaintext_size_ratio": 80.83349609375,
-    "server_template_ciphertext_bytes": 331094,
+    "server_stored_template_count": 121,
+    "public_context_bytes": 35289775,
+    "ciphertext_vs_plaintext_size_ratio": 80.954345703125,
+    "server_template_ciphertext_bytes": 331589,
     "whitebox_audit": {
       "audited_object": "CKKSServer",
       "attributes": [
@@ -84,12 +179,12 @@
         {
           "name": "context_bytes",
           "type": "int",
-          "value": 35289370
+          "value": 35289775
         },
         {
           "name": "templates",
           "type": "dict",
-          "entries": 7,
+          "entries": 121,
           "value_types": [
             "bytes"
           ]
@@ -100,8 +195,24 @@
       "has_secret_key": false
     }
   },
+  "fairness": {
+    "by_condition": {
+      "low_quality": {
+        "samples": 184,
+        "frr": 0.09239130434782608
+      },
+      "normal": {
+        "samples": 276,
+        "frr": 0.06159420289855073
+      }
+    },
+    "max_group_frr_gap": 0.030797101449275353,
+    "normal_vs_low_quality_gap": 0.030797101449275353
+  },
   "checks": {
+    "lfw_real_dataset": true,
     "real_ckks_backend": true,
+    "threshold_selected_on_validation": true,
     "client_has_secret_key": true,
     "server_has_no_secret_key": true,
     "server_cannot_decrypt_score": true,
@@ -115,63 +226,69 @@
   },
   "all_passed": true,
   "aggregate_metrics": {
-    "n_genuine_probes": 24,
-    "n_intruder_probes": 4,
-    "task_success_rate": 1.0,
-    "far": 0.0,
-    "frr": 0.0,
-    "max_score_error_vs_plaintext": 5.177462862760579e-07,
-    "mean_score_error_vs_plaintext": 2.714828843944634e-07,
-    "mean_server_ms": 10.189678571423753,
-    "mean_total_ms": 14.477314285703155,
-    "mean_encrypt_ms": 3.3595642856961865,
-    "mean_decrypt_ms": 0.9248000000070533,
-    "template_ciphertext_bytes": 331508
+    "n_genuine_probes": 460,
+    "n_intruder_probes": 293,
+    "task_success_rate": 0.9083665338645418,
+    "balanced_accuracy": 0.9033165158035317,
+    "far": 0.11945392491467577,
+    "frr": 0.07391304347826087,
+    "tar": 0.9260869565217391,
+    "max_score_error_vs_plaintext": 2.189388565332351e-06,
+    "mean_score_error_vs_plaintext": 1.7628897788943752e-06,
+    "mean_server_ms": 10.433467994456441,
+    "mean_total_ms": 14.763361355104294,
+    "mean_encrypt_ms": 3.584295884068501,
+    "mean_decrypt_ms": 0.7432766259025787,
+    "template_ciphertext_bytes": 331360,
+    "query_ciphertext_bytes": 331376,
+    "score_ciphertext_bytes": 235069,
+    "test_template_encrypt_count": 120,
+    "test_verify_count": 753
   },
   "performance_steady_state": {
     "measurement": "稳态单次查询：模板密文已注册，统计查询加密→服务端密态内积→终端解密",
     "repeat_runs": 100,
     "query_encrypt_ms": {
       "n": 100,
-      "mean": 3.388781000005565,
-      "median": 3.3369000000220694,
-      "p95": 3.889380000100573,
-      "p99": 4.864883000022929,
-      "min": 2.9484000001502864,
-      "max": 5.090899999913745
+      "mean": 3.6338909983169287,
+      "median": 3.63215000834316,
+      "p95": 3.8119949807878584,
+      "p99": 3.993733963579871,
+      "min": 3.3386999857611954,
+      "max": 4.046599962748587
     },
     "server_encrypted_dot_ms": {
       "n": 100,
-      "mean": 10.493129999986195,
-      "median": 10.275750000005246,
-      "p95": 11.49102999994511,
-      "p99": 13.674211000031852,
-      "min": 9.953099999847836,
-      "max": 14.774200000147175
+      "mean": 10.349410001072101,
+      "median": 10.334499995224178,
+      "p95": 10.65284502983559,
+      "p99": 10.89852103148587,
+      "min": 9.985400014556944,
+      "max": 11.019400029908866
     },
     "client_decrypt_ms": {
       "n": 100,
-      "mean": 0.8993299999997362,
-      "median": 0.8745499999349704,
-      "p95": 1.041580000162412,
-      "p99": 1.2071369999443962,
-      "min": 0.8096999999906984,
-      "max": 1.2306000000990025
+      "mean": 0.739005000796169,
+      "median": 0.7354500121437013,
+      "p95": 0.787290051812306,
+      "p99": 0.8189619920449343,
+      "min": 0.681100005749613,
+      "max": 1.0230999905616045
     },
     "end_to_end_ms": {
       "n": 100,
-      "mean": 14.78458200000432,
-      "median": 14.543399999979556,
-      "p95": 16.036015000054245,
-      "p99": 19.03721900001302,
-      "min": 13.892300000179603,
-      "max": 20.791400000007343
+      "mean": 14.724517000140622,
+      "median": 14.715899975271896,
+      "p95": 15.150079951854423,
+      "p99": 15.31977098900825,
+      "min": 14.116199978161603,
+      "max": 15.514899976551533
     },
-    "template_ciphertext_bytes": 331608,
-    "query_ciphertext_bytes": 331094,
-    "score_ciphertext_bytes": 235047,
-    "client_public_context_bytes": 35289370,
-    "decrypted_score_of_bench_query": 0.9426434654931183,
+    "template_ciphertext_bytes": 331122,
+    "query_ciphertext_bytes": 331628,
+    "score_ciphertext_bytes": 235043,
+    "client_public_context_bytes": 35289775,
+    "decrypted_score_of_bench_query": 0.43281572416016423,
     "template_encrypt_count": 1,
     "verify_count": 101,
     "count_scope": "本稳态基准内的增量（1 次注册 + 1 次预热 + repeats 次核验）"

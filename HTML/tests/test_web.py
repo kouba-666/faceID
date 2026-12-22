@@ -103,6 +103,70 @@ class DashboardTests(unittest.TestCase):
             self.assertTrue(service.post('/api/baseline/identify', self.pair)['accepted'])
 
 
+    def test_real_photo_library_drives_schemes_a_b_c(self):
+        v1 = [1.0] + [0.0] * 511
+        v2 = [0.0, 1.0] + [0.0] * 510
+        payload = {
+            "version": 1,
+            "profiles": [
+                {"id": "p_real_a", "name": "真实甲", "embedding": v1, "samples": 2, "liveness_level": "upload", "updated_at": "2026-12-22T00:00:00Z"},
+                {"id": "p_real_b", "name": "真实乙", "embedding": v2, "samples": 1, "liveness_level": "camera", "updated_at": "2026-12-22T00:00:00Z"},
+            ],
+        }
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            local = root / "HTML" / ".local"
+            local.mkdir(parents=True)
+            (local / "real_profiles.json").write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
+            app = Dashboard(root=root)
+            info = app.get('/api/overview', {})
+            self.assertEqual(len(info['real_profiles']), 2)
+            uid = next(p['uid'] for p in info['real_profiles'] if p['profile_id'] == 'p_real_a')
+            self_sid = 'real-self:p_real_a'
+            cross_sid = 'real-cross:p_real_a:p_real_b'
+            a = app.get('/api/scheme-a/status', {'user_id': uid, 'sample_id': self_sid})
+            self.assertEqual(a['data_source'], 'real_photo_library')
+            self.assertEqual(a['threshold'], 0.23)
+            self.assertTrue(a['accepted'])
+            revoked = app.post('/api/scheme-a/revoke', {'user_id': uid, 'sample_id': self_sid})
+            self.assertEqual(revoked['status'], 'revoked')
+            reissued = app.post('/api/scheme-a/reissue', {'user_id': uid, 'sample_id': self_sid})
+            self.assertEqual(reissued['version'], 2)
+            b = app.post('/api/scheme-b/verify', {'user_id': uid, 'sample_id': cross_sid, 'method': 'face', 'consent': True, 'notice': True})
+            self.assertFalse(b['granted'])
+            self.assertEqual(b['threshold'], 0.22)
+            self.assertEqual(b['data_source'], 'real_photo_library')
+            gray = app.post('/api/scheme-b/verify', {'user_id': uid, 'sample_id': 'gray', 'method': 'face', 'consent': True, 'notice': True})
+            self.assertEqual(gray['route'], 'manual_review')
+            self.assertTrue(gray['can_review'])
+            reviewed = app.post('/api/scheme-b/review', {'event_id': gray['event_id'], 'valid': True})
+            self.assertTrue(reviewed['granted'])
+            c = app.post('/api/scheme-c/compare', {'user_id': uid, 'sample_id': self_sid})
+            self.assertEqual(c['data_source'], 'real_photo_library')
+            self.assertEqual(c['threshold'], 0.22)
+            self.assertTrue(c['accepted'])
+            combo = app.get('/api/combined/status', {'user_id': uid})
+            self.assertEqual(combo['data_source'], 'real_photo_library')
+            self.assertTrue(combo['active'])
+            verified = app.post('/api/combined/verify', {'user_id': uid, 'sample_id': self_sid, 'method': 'face', 'consent': True, 'notice': True})
+            self.assertTrue(verified['granted'])
+            self.assertEqual(verified['threshold'], 0.23)
+            self.assertTrue(verified['c_result']['used'])
+            revoked_combo = app.post('/api/combined/revoke', {'user_id': uid})
+            self.assertFalse(revoked_combo['active'])
+            blocked = app.post('/api/combined/verify', {'user_id': uid, 'sample_id': self_sid, 'method': 'face', 'consent': True, 'notice': True})
+            self.assertFalse(blocked['granted'])
+            self.assertEqual(blocked['route'], 'identity_revoked')
+            card = app.post('/api/combined/verify', {'user_id': uid, 'method': 'card', 'valid': True})
+            self.assertTrue(card['granted'])
+            self.assertFalse(card['uses_biometrics'])
+            reissued_combo = app.post('/api/combined/reissue', {'user_id': uid})
+            self.assertTrue(reissued_combo['active'])
+            self.assertGreater(reissued_combo['version'], 1)
+            restored = app.post('/api/combined/verify', {'user_id': uid, 'sample_id': self_sid, 'method': 'face', 'consent': True, 'notice': True})
+            self.assertTrue(restored['granted'])
+
+
 class LocalServerTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
