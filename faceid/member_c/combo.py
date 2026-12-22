@@ -3,6 +3,7 @@
 运行：
     python -m faceid.member_c.combo
     python -m faceid.member_c.combo --json
+    python -m faceid.member_c.combo --lfw --output faceid/member_c/evidence/combo_results_lfw.json
 
 为什么需要这个实验：
     组合方案是报告的加分项，但此前只有文字描述、没有实测数据。本脚本回答三个问题：
@@ -16,6 +17,8 @@
 结论要点见 ``run_combo_experiment()`` 返回的 ``conclusions`` 字段。
 
 说明：默认使用仓库合成 embedding 做工程验证，数字不能当作正式实验结论。
+加 ``--lfw`` 切换到成员 A 的真实 LFW 数据；此时 baseline（512 维）与 A/组合（256 维）
+是两个不同的分数空间，各自的阈值在验证集上单独选定后冻结，不能共用一个阈值。
 """
 
 from __future__ import annotations
@@ -28,21 +31,25 @@ from typing import Any
 
 import numpy as np
 
-from ..config import DEFAULT_THRESHOLD, EMBEDDING_DIM, TEMPLATE_DIM
-from ..demo_data import build_demo_dataset
+from ..config import DEFAULT_THRESHOLD, DEMO_SEED, EMBEDDING_DIM, TEMPLATE_DIM
+from ..demo_data import DemoDataset, build_demo_dataset
 from ..similarity import cosine_similarity
 from . import get_matcher
 from .encrypted_match import SCORE_ERROR_TOLERANCE, tenseal_available
+from .real_data import (
+    claimed_intruder_ids,
+    dataset_summary,
+    load_lfw_datasets,
+    pick_genuine_probe,
+    plaintext_scores,
+)
 
 COMBO_KEY_SEED = b"exp5-T1-combo-v1"
+# 成员 A 报告里 LFW 实验使用的投影密钥种子。真实数据组合实验必须用它，
+# 否则同一批身份会得到不同的随机投影矩阵，「方案 A」那一行就与 A 的报告对不上。
+A_REPORT_KEY_SEED = b"exp5-lfw-eval-v1"
 # 稳态性能采样次数；100 次使 p95/p99 有足够样本支撑。
 PERF_REPEATS = 100
-
-
-def _claimed_intruder_ids(identity_ids: list[str], n: int) -> list[str]:
-    if not identity_ids:
-        raise ValueError("identity_ids 不能为空")
-    return [identity_ids[i % len(identity_ids)] for i in range(n)]
 
 
 def _stats(values: list[float]) -> dict[str, float]:
@@ -79,7 +86,13 @@ def _evaluate_plain_a(engine: Any, ds: Any, claimed: list[str]) -> dict[str, Any
     return {"genuine": genuine, "impostor": impostor}
 
 
-def _evaluate_combo(matcher: Any, engine: Any, ds: Any, claimed: list[str]) -> dict[str, Any]:
+def _evaluate_combo(
+    matcher: Any,
+    engine: Any,
+    ds: Any,
+    claimed: list[str],
+    threshold: float,
+) -> dict[str, Any]:
     """A + C 组合：256 维可撤销模板 + 密态比对。"""
     genuine: list[float] = []
     impostor: list[float] = []
@@ -102,21 +115,20 @@ def _evaluate_combo(matcher: Any, engine: Any, ds: Any, claimed: list[str]) -> d
         score, plain = _run(probe.user_id, probe.embedding)
         genuine.append(score)
         errors.append(abs(score - plain))
-        if (score >= DEFAULT_THRESHOLD) != (plain >= DEFAULT_THRESHOLD):
+        if (score >= threshold) != (plain >= threshold):
             decisions_match = False
 
     for uid, probe in zip(claimed, ds.intruder_probes):
         score, plain = _run(uid, probe.embedding)
         impostor.append(score)
         errors.append(abs(score - plain))
-        if (score >= DEFAULT_THRESHOLD) != (plain >= DEFAULT_THRESHOLD):
+        if (score >= threshold) != (plain >= threshold):
             decisions_match = False
 
     # 性能单独采样，避免上面的循环混入首次注册开销
-    uid = ds.identity_ids[0]
+    uid, probe = pick_genuine_probe(ds)
     record = engine.templates[uid]
     key = engine.vault.get(uid, record.key_version)
-    probe = next(p for p in ds.probes if p.user_id == uid and p.condition == "normal")
     projected = engine.transform(probe.embedding, uid, key, record.key_version)
     matcher.verify(uid, projected, check_boundary=False)  # 预热
     for _ in range(PERF_REPEATS):
@@ -138,14 +150,17 @@ def _evaluate_combo(matcher: Any, engine: Any, ds: Any, claimed: list[str]) -> d
     }
 
 
-def _rate_report(genuine: list[float], impostor: list[float]) -> dict[str, Any]:
+def _rate_report(
+    genuine: list[float], impostor: list[float], threshold: float
+) -> dict[str, Any]:
     g = np.asarray(genuine, dtype=float)
     i = np.asarray(impostor, dtype=float)
     return {
         "n_genuine": int(g.size),
         "n_impostor": int(i.size),
-        "far": float(np.mean(i >= DEFAULT_THRESHOLD)),
-        "frr": float(np.mean(g < DEFAULT_THRESHOLD)),
+        "threshold": float(threshold),
+        "far": float(np.mean(i >= threshold)),
+        "frr": float(np.mean(g < threshold)),
         "genuine_mean": float(np.mean(g)),
         "genuine_min": float(np.min(g)),
         "impostor_mean": float(np.mean(i)),
@@ -153,17 +168,16 @@ def _rate_report(genuine: list[float], impostor: list[float]) -> dict[str, Any]:
     }
 
 
-def _revocation_probe(matcher: Any, ds: Any) -> dict[str, Any]:
+def _revocation_probe(matcher: Any, ds: Any, threshold: float, key_seed: bytes) -> dict[str, Any]:
     """撤销场景：销毁 A 的密钥后，密文模板是否失去比对能力。
 
     这是组合方案最关键的一条——需要确认「密态」不会削弱 A 的可撤销性。
     """
     from ..member_a.template import CancelableTemplateEngine
 
-    uid = ds.identity_ids[0]
-    probe = next(p for p in ds.probes if p.user_id == uid and p.condition == "normal")
+    uid, probe = pick_genuine_probe(ds)
 
-    engine = CancelableTemplateEngine(deterministic_key_seed=COMBO_KEY_SEED)
+    engine = CancelableTemplateEngine(deterministic_key_seed=key_seed)
     record = engine.enroll(uid, ds.gallery[uid])
     matcher.enroll(f"{uid}-v1", record.vector)
     key_v1 = engine.vault.get(uid, record.key_version)
@@ -204,7 +218,7 @@ def _revocation_probe(matcher: Any, ds: Any) -> dict[str, Any]:
         "leaked_plaintext_recovers_original_embedding": bool(decrypted_dim == EMBEDDING_DIM),
         "old_vs_new_template_similarity": float(cosine_similarity(template_v1, record_v2.vector)),
         "cross_version_score": cross_version,
-        "cross_version_passes_threshold": bool(cross_version >= DEFAULT_THRESHOLD),
+        "cross_version_passes_threshold": bool(cross_version >= threshold),
         "note": (
             "撤销后攻击者即使同时持有密文模板与 C 的私钥，也只能解出 A 投影后的 256 维向量，"
             "无法还原 512 维原始特征；且因 A 的投影密钥已销毁，无法把新采集的人脸投影到旧模板"
@@ -213,19 +227,30 @@ def _revocation_probe(matcher: Any, ds: Any) -> dict[str, Any]:
     }
 
 
-def run_combo_experiment() -> dict[str, Any]:
-    """运行 A + C 组合方案实测，返回 JSON 可序列化结果。"""
+def run_combo_experiment(
+    dataset: DemoDataset | None = None,
+    dataset_meta: dict[str, Any] | None = None,
+    baseline_threshold: float = DEFAULT_THRESHOLD,
+    a_threshold: float = DEFAULT_THRESHOLD,
+    key_seed: bytes = COMBO_KEY_SEED,
+) -> dict[str, Any]:
+    """运行 A + C 组合方案实测，返回 JSON 可序列化结果。
+
+    ``baseline_threshold`` 用于 512 维明文基线，``a_threshold`` 用于 256 维空间
+    （方案 A 单独与 A+C 组合共用）。真实数据下这两个空间分数分布不同，必须各选各的。
+    ``key_seed`` 是 A 的投影密钥种子；真实数据必须用成员 A 报告里的种子，结果才可比。
+    """
     if not tenseal_available():
         raise RuntimeError("未安装 TenSEAL，组合方案实验需要真实 CKKS 后端")
 
     from ..member_a.template import CancelableTemplateEngine
 
-    ds = build_demo_dataset()
+    ds = dataset if dataset is not None else build_demo_dataset()
     matcher = get_matcher()
     if not matcher.is_secure:
         raise RuntimeError("当前后端不是真实 CKKS，组合方案实验不能使用模拟器结果")
 
-    claimed = _claimed_intruder_ids(ds.identity_ids, len(ds.intruder_probes))
+    claimed = claimed_intruder_ids(ds.identity_ids, len(ds.intruder_probes))
 
     # --- 对照 1：原方案（512 维明文直接比） ---
     raw_genuine = [
@@ -237,22 +262,22 @@ def run_combo_experiment() -> dict[str, Any]:
     ]
 
     # --- 对照 2 与组合：共用同一个 A 引擎，保证投影密钥一致 ---
-    engine = CancelableTemplateEngine(deterministic_key_seed=COMBO_KEY_SEED)
+    engine = CancelableTemplateEngine(deterministic_key_seed=key_seed)
     for uid in ds.identity_ids:
         record = engine.enroll(uid, ds.gallery[uid])
         matcher.enroll(uid, record.vector)
 
     plain_a = _evaluate_plain_a(engine, ds, claimed)
-    combo = _evaluate_combo(matcher, engine, ds, claimed)
+    combo = _evaluate_combo(matcher, engine, ds, claimed, a_threshold)
 
-    # 计数只取主流程（注册 6 个身份 + 全部探针核验），不含下面的体积对照与撤销实验，
+    # 计数只取主流程（注册全部身份 + 全部探针核验），不含下面的体积对照与撤销实验，
     # 否则读者会误以为主流程没有复用模板密文。
     main_template_encrypts = int(matcher.template_encrypt_count)
     main_verifies = int(matcher.verify_count)
 
-    raw_rates = _rate_report(raw_genuine, raw_impostor)
-    a_rates = _rate_report(plain_a["genuine"], plain_a["impostor"])
-    combo_rates = _rate_report(combo["genuine"], combo["impostor"])
+    raw_rates = _rate_report(raw_genuine, raw_impostor, baseline_threshold)
+    a_rates = _rate_report(plain_a["genuine"], plain_a["impostor"], a_threshold)
+    combo_rates = _rate_report(combo["genuine"], combo["impostor"], a_threshold)
 
     # 密文体积与维度的关系：256 维 vs 512 维
     ct_256 = len(matcher.server.templates[ds.identity_ids[0]])
@@ -260,21 +285,24 @@ def run_combo_experiment() -> dict[str, Any]:
     probe_matcher.enroll("dim512", ds.gallery[ds.identity_ids[0]])
     ct_512 = len(probe_matcher.server.templates["dim512"])
 
-    revocation = _revocation_probe(matcher, ds)
+    revocation = _revocation_probe(matcher, ds, a_threshold, key_seed)
 
-    return {
+    result: dict[str, Any] = {
         "experiment": "A + C 组合方案：可撤销模板（256 维）× CKKS 密态比对",
         "metadata": {
             "dataset": "synthetic-demo-embeddings",
             "is_synthetic": True,
             "warning": "合成数据仅用于验证组合流程与边界，不能当作正式实验结论。",
-            "threshold": float(DEFAULT_THRESHOLD),
+            "threshold": float(a_threshold),
+            "baseline_threshold": float(baseline_threshold),
+            "a_threshold": float(a_threshold),
             "embedding_dim": int(EMBEDDING_DIM),
             "template_dim": int(TEMPLATE_DIM),
             "n_identities": len(ds.identity_ids),
             "n_genuine_probes": len(ds.probes),
             "n_intruder_probes": len(ds.intruder_probes),
             "backend": matcher.name,
+            "dataset_summary": dataset_summary(ds),
         },
         "schemes": {
             "baseline_plaintext_512": raw_rates,
@@ -332,13 +360,110 @@ def run_combo_experiment() -> dict[str, Any]:
         ],
     }
 
+    if dataset_meta:
+        result["metadata"].update(dataset_meta)
+    return result
+
+
+def run_real_combo_experiment(
+    lfw_root: Path | str | None = None,
+    seed: int = DEMO_SEED,
+    embedder_kind: str = "arcface",
+    target_far: float | None = None,
+) -> dict[str, Any]:
+    """在成员 A 的真实 LFW 数据上跑 A + C 组合实验。
+
+    baseline（512 维明文）与 A / 组合（256 维投影）是两个分数空间，
+    因此在验证集上分别选阈值后冻结，再用于测试集。
+    """
+    from ..member_a.evaluation_a import select_threshold
+    from ..member_a.template import CancelableTemplateEngine
+
+    lfw = load_lfw_datasets(lfw_root=lfw_root, seed=seed, embedder_kind=embedder_kind)
+    val_ds: DemoDataset = lfw["val_ds"]
+
+    # 验证集：baseline 用 512 维明文余弦；A 用 256 维投影后的余弦
+    val_base = plaintext_scores(val_ds)
+    claimed_val = claimed_intruder_ids(
+        val_ds.identity_ids, len(val_ds.intruder_probes)
+    )
+    # 必须用成员 A 报告里的密钥种子，否则「方案 A」一行与 A 的报告对不上
+    engine_val = CancelableTemplateEngine(deterministic_key_seed=A_REPORT_KEY_SEED)
+    for uid in val_ds.identity_ids:
+        engine_val.enroll(uid, val_ds.gallery[uid])
+    val_a = _evaluate_plain_a(engine_val, val_ds, claimed_val)
+
+    sel_base = select_threshold(
+        val_base["genuine"], val_base["impostor"], target_far
+    )
+    sel_a = select_threshold(val_a["genuine"], val_a["impostor"], target_far)
+
+    dataset_meta = {
+        "dataset": f"LFW-deepfunneled + {lfw['embedder_name']}",
+        "is_synthetic": False,
+        "warning": (
+            "真实公开数据（LFW）实测结果。baseline（512 维）与 A/组合（256 维）"
+            "是两个分数空间，阈值各自在验证集上选定后冻结；冒名按 1:1 口径。"
+        ),
+        "data_root": lfw["root"],
+        "embedder": {
+            "kind": lfw["embedder_kind"],
+            "name": lfw["embedder_name"],
+            "output_dim": lfw["embedder_output_dim"],
+        },
+        "split": lfw["split"],
+        "total_identities_with_2plus": lfw["total_identities_with_2plus"],
+    }
+
+    result = run_combo_experiment(
+        dataset=lfw["test_ds"],
+        dataset_meta=dataset_meta,
+        baseline_threshold=float(sel_base["threshold"]),
+        a_threshold=float(sel_a["threshold"]),
+        key_seed=A_REPORT_KEY_SEED,
+    )
+    result["threshold_selection"] = {
+        "note": "阈值只在验证集上选定，选定后冻结再用于测试集",
+        "target_far": target_far,
+        "baseline_512": {
+            "threshold": float(sel_base["threshold"]),
+            "criterion": sel_base["criterion"],
+            "val_far": sel_base["val_far"],
+            "val_frr": sel_base["val_frr"],
+            "val_balanced_accuracy": sel_base["val_balanced_accuracy"],
+            "val_auc": sel_base["val_auc"],
+        },
+        "scheme_a_and_combo_256": {
+            "threshold": float(sel_a["threshold"]),
+            "criterion": sel_a["criterion"],
+            "val_far": sel_a["val_far"],
+            "val_frr": sel_a["val_frr"],
+            "val_balanced_accuracy": sel_a["val_balanced_accuracy"],
+            "val_auc": sel_a["val_auc"],
+        },
+        "note_on_spaces": (
+            "512 维明文余弦与 256 维投影余弦分布不同，不能共用一个阈值；"
+            "A 单独与 A+C 组合在同一 256 维空间，因此共用同一个阈值——"
+            "这样才能干净地看出密态比对是否引入额外误差。"
+        ),
+    }
+    result["validation_set_summary"] = dataset_summary(val_ds)
+    return result
+
 
 def _print_report(result: dict[str, Any]) -> None:
     meta = result["metadata"]
     print("=" * 72)
     print("A + C 组合方案实测（可撤销模板 × 密态比对）")
     print("=" * 72)
-    print(f"后端：{meta['backend']}  阈值 {meta['threshold']}  合成数据（{meta['n_identities']} 身份）")
+    print(f"后端：{meta['backend']}  A/组合阈值 {meta['a_threshold']:.4f}  {meta['n_identities']} 身份")
+    if meta.get("is_synthetic", True):
+        print(f"数据：{meta['dataset']}（合成演示，仅验证流程与边界）")
+    else:
+        print(
+            f"数据：{meta['dataset']}（真实公开数据）"
+            f"｜ baseline 阈值 {meta['baseline_threshold']:.4f}"
+        )
     print()
 
     print("[1] 三方案识别率对照")
@@ -414,17 +539,45 @@ def _print_report(result: dict[str, Any]) -> None:
     for i, item in enumerate(result["conclusions"], 1):
         print(f"  {i}. {item}")
     print()
-    print("注：以上为合成数据工程验证，正式报告需用成员 A 的真实公开数据重跑。")
+    if meta.get("is_synthetic", True):
+        print("注：以上为合成数据工程验证，正式报告需用成员 A 的真实公开数据重跑。")
+    else:
+        print("注：以上为真实 LFW 实测；阈值在验证集上选定后冻结，冒名按 1:1 口径。")
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="A + C 组合方案实测")
     parser.add_argument("--json", action="store_true", help="只输出 JSON")
     parser.add_argument("--output", type=Path, default=None, help="把结果写入指定 JSON 文件")
+    parser.add_argument(
+        "--lfw",
+        action="store_true",
+        help="改用成员 A 已接入的真实 LFW 数据（baseline 与 A/组合各自在验证集选阈值）",
+    )
+    parser.add_argument("--lfw-root", type=Path, default=None, help="可选：LFW 数据根目录")
+    parser.add_argument(
+        "--embedder",
+        choices=("arcface", "pca"),
+        default="arcface",
+        help="真实数据使用的特征提取器（默认 arcface）",
+    )
+    parser.add_argument(
+        "--target-far",
+        type=float,
+        default=None,
+        help="验证集选阈值时的目标 FAR 上限；不给则按平衡准确率最高选",
+    )
     args = parser.parse_args(argv)
 
     try:
-        result = run_combo_experiment()
+        if args.lfw:
+            result = run_real_combo_experiment(
+                lfw_root=args.lfw_root,
+                embedder_kind=args.embedder,
+                target_far=args.target_far,
+            )
+        else:
+            result = run_combo_experiment()
     except RuntimeError as exc:
         print(f"[FAIL] {exc}", file=sys.stderr)
         return 1

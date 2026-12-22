@@ -1,0 +1,276 @@
+{
+  "metadata": {
+    "member": "C",
+    "scheme": "CKKS 密态相似度（服务端只算密文）",
+    "dataset": "LFW-deepfunneled + arcface-r50-onnx",
+    "is_synthetic": false,
+    "warning": "真实公开数据（LFW）实测结果。阈值在验证集上选定后冻结用于测试集；冒名得分按 1:1 口径计算。FAR/FRR 为真实精度，不是合成数据的 0。",
+    "seed": 20261215,
+    "threshold": 0.22000000000000108,
+    "embedding_dim": 512,
+    "python_version": "3.11.18",
+    "platform": "Windows-10-10.0.22631-SP0",
+    "backend": "TenSEAL-CKKS",
+    "is_secure_backend": true,
+    "tenseal_version": "0.3.18",
+    "ckks": {
+      "scheme": "CKKS",
+      "poly_modulus_degree": 8192,
+      "coeff_mod_bit_sizes": [
+        60,
+        40,
+        40,
+        60
+      ],
+      "global_scale_bits": 40
+    },
+    "data_root": "C:\\Users\\Administrator\\PycharmProjects\\faceID\\data\\raw\\lfw-deepfunneled",
+    "embedder": {
+      "kind": "arcface",
+      "name": "arcface-r50-onnx",
+      "output_dim": 512
+    },
+    "split": {
+      "fit_identities": 400,
+      "fit_images": 2048,
+      "val_enrolled_identities": 60,
+      "val_intruder_identities": 30,
+      "test_enrolled_identities": 120,
+      "test_intruder_identities": 60
+    },
+    "total_identities_with_2plus": 1680,
+    "threshold_selection": {
+      "note": "阈值只在验证集上选定，选定后冻结再用于测试集",
+      "criterion": "max_balanced_accuracy",
+      "target_far": null,
+      "selected_threshold": 0.22000000000000108,
+      "val_far": 0.10734463276836158,
+      "val_frr": 0.06626506024096386,
+      "val_balanced_accuracy": 0.9131951534953373,
+      "val_auc": 0.9648083860867198,
+      "val_n_genuine": 166,
+      "val_n_impostor": 177,
+      "score_source": "成员 C 的密态解密分数（1:1 冒名口径）"
+    },
+    "dataset_summary": {
+      "n_identities": 120,
+      "n_genuine_probes": 460,
+      "n_intruder_probes": 293,
+      "embedding_dim": 512,
+      "conditions": [
+        "low_quality",
+        "normal"
+      ]
+    }
+  },
+  "scenario_results": {
+    "genuine_query": {
+      "user_id": "S001",
+      "sample_id": "S001-probe-01",
+      "condition": "normal",
+      "plaintext_score": 0.432813711711436,
+      "ciphertext_score": 0.4328148534255729,
+      "abs_score_error": 1.141714136898564e-06,
+      "threshold": 0.22000000000000108,
+      "decision": "accept",
+      "server_ms": 9.68749999992724,
+      "total_ms": 13.762599999608938,
+      "encrypt_ms": 3.3700000003591413,
+      "decrypt_ms": 0.7017000007181196,
+      "template_ciphertext_bytes": 331596,
+      "query_ciphertext_bytes": 331659,
+      "score_ciphertext_bytes": 235063,
+      "ciphertext_preview_hex": "0a02800412bb9e145ea11004030200003b0f05000000000028b52ffda0610006",
+      "backend": "TenSEAL-CKKS",
+      "is_secure": true,
+      "note": "真实 CKKS 密文比对；模板密文注册一次后复用，服务端上下文不含私钥，只做密文内积并返回密文分数。"
+    },
+    "impostor_query": {
+      "claimed_user_id": "S001",
+      "sample_id": "X001-intruder-01",
+      "plaintext_score": 0.12716209686830043,
+      "ciphertext_score": 0.12716308499034215,
+      "abs_score_error": 9.881220417173875e-07,
+      "threshold": 0.22000000000000108,
+      "decision": "reject",
+      "server_ms": 9.49899999977788,
+      "total_ms": 13.313200000993675
+    }
+  },
+  "key_boundary_audit": {
+    "client_has_secret_key": true,
+    "server_has_secret_key": false,
+    "server_can_decrypt_score": false,
+    "server_stored_template_count": 121,
+    "public_context_bytes": 35290703,
+    "ciphertext_vs_plaintext_size_ratio": 80.830322265625,
+    "server_template_ciphertext_bytes": 331081,
+    "whitebox_audit": {
+      "audited_object": "CKKSServer",
+      "attributes": [
+        {
+          "name": "_context",
+          "type": "Context",
+          "has_secret_key": false,
+          "note": "CKKS 上下文对象；密态保护要求其中不含私钥"
+        },
+        {
+          "name": "_ts",
+          "type": "module",
+          "note": "TenSEAL 模块引用，不含业务数据"
+        },
+        {
+          "name": "context_bytes",
+          "type": "int",
+          "value": 35290703
+        },
+        {
+          "name": "templates",
+          "type": "dict",
+          "entries": 121,
+          "value_types": [
+            "bytes"
+          ]
+        }
+      ],
+      "plaintext_findings": [],
+      "contains_plaintext": false,
+      "has_secret_key": false
+    }
+  },
+  "checks": {
+    "real_ckks_backend": true,
+    "client_has_secret_key": true,
+    "server_has_no_secret_key": true,
+    "server_cannot_decrypt_score": true,
+    "client_can_decrypt_score": true,
+    "server_holds_no_plaintext": true,
+    "ciphertext_larger_than_plaintext": true,
+    "decisions_match_plaintext": true,
+    "score_error_within_tolerance": true,
+    "genuine_query_accepted": true,
+    "impostor_query_denied": true
+  },
+  "all_passed": true,
+  "aggregate_metrics": {
+    "n_genuine_probes": 460,
+    "n_intruder_probes": 293,
+    "task_success_rate": 0.9083665338645418,
+    "far": 0.11945392491467577,
+    "frr": 0.07391304347826089,
+    "max_score_error_vs_plaintext": 1.3234761023772634e-06,
+    "mean_score_error_vs_plaintext": 9.574342402366113e-07,
+    "mean_server_ms": 9.729290039881786,
+    "mean_total_ms": 13.612521912397993,
+    "mean_encrypt_ms": 3.185402921650144,
+    "mean_decrypt_ms": 0.6950788844828742,
+    "template_ciphertext_bytes": 331479
+  },
+  "performance_steady_state": {
+    "measurement": "稳态单次查询：模板密文已注册，统计查询加密→服务端密态内积→终端解密",
+    "repeat_runs": 100,
+    "query_encrypt_ms": {
+      "n": 100,
+      "mean": 3.1957190000321134,
+      "median": 3.177450001203397,
+      "p95": 3.4149399996749703,
+      "p99": 3.654468000022463,
+      "min": 2.709399999730522,
+      "max": 3.9384000010613818
+    },
+    "server_encrypted_dot_ms": {
+      "n": 100,
+      "mean": 9.582513000077597,
+      "median": 9.482600000410457,
+      "p95": 10.133995001433505,
+      "p99": 10.592645999986418,
+      "min": 9.118099998886464,
+      "max": 10.92389999939769
+    },
+    "client_decrypt_ms": {
+      "n": 100,
+      "mean": 0.6815670000651153,
+      "median": 0.6715499994243146,
+      "p95": 0.7444750013746669,
+      "p99": 0.9090219995596273,
+      "min": 0.6367999994836282,
+      "max": 0.9210999996867031
+    },
+    "end_to_end_ms": {
+      "n": 100,
+      "mean": 13.462538000003406,
+      "median": 13.367399999879126,
+      "p95": 14.211379999778728,
+      "p99": 14.507622999281013,
+      "min": 12.472099999286002,
+      "max": 14.955399999962538
+    },
+    "template_ciphertext_bytes": 331189,
+    "query_ciphertext_bytes": 332849,
+    "score_ciphertext_bytes": 235132,
+    "client_public_context_bytes": 35290703,
+    "decrypted_score_of_bench_query": 0.4328147029892786,
+    "template_encrypt_count": 1,
+    "verify_count": 101,
+    "count_scope": "本稳态基准内的增量（1 次注册 + 1 次预热 + repeats 次核验）"
+  },
+  "security_checks": {
+    "real_ckks_backend": true,
+    "client_has_secret_key": true,
+    "server_has_no_secret_key": true,
+    "server_cannot_decrypt_score": true,
+    "client_can_decrypt_score": true,
+    "server_holds_no_plaintext": true,
+    "ciphertext_larger_than_plaintext": true,
+    "decisions_match_plaintext": true,
+    "score_error_within_tolerance": true
+  },
+  "security_all_passed": true,
+  "accuracy_outcomes": {
+    "genuine_query_accepted": true,
+    "impostor_query_denied": true
+  },
+  "accuracy_outcomes_all_passed": true,
+  "check_scope_note": "security_checks 与数据无关，必须全部通过；accuracy_outcomes 取决于数据与阈值，合成数据下恒为真，真实数据下如实记录 FAR/FRR 对应的单样本结果。",
+  "validation_set_summary": {
+    "n_identities": 60,
+    "n_genuine_probes": 166,
+    "n_intruder_probes": 177,
+    "embedding_dim": 512,
+    "conditions": [
+      "low_quality",
+      "normal"
+    ]
+  },
+  "caliber_comparison": {
+    "note": "C 是 1:1 核验（只与声称身份的密文模板比一次），成员 A 报告里的「原方案」真人分数取 1:N 检索的 top-1（对全部注册模板取最大值）。1:N 取最大会系统性抬高真人分数，因此选出更高的阈值、得到更低的 FAR。两者是口径差异，不是实现差异；本文件的 FAR/FRR 一律按 1:1 口径。",
+    "c_1to1_genuine": {
+      "threshold": 0.22000000000000108,
+      "criterion": "max_balanced_accuracy",
+      "val_far": 0.10734463276836158,
+      "val_frr": 0.06626506024096386,
+      "test_far": 0.11945392491467577,
+      "test_frr": 0.07391304347826087,
+      "test_auc": 0.9722362368303903
+    },
+    "a_baseline_1toN_top1_genuine": {
+      "threshold": 0.28000000000000114,
+      "criterion": "max_balanced_accuracy",
+      "val_far": 0.03954802259887006,
+      "val_frr": 0.03614457831325301,
+      "test_far": 0.013651877133105802,
+      "test_frr": 0.0391304347826087,
+      "test_auc": 0.9951253895236682
+    },
+    "genuine_score_shift_on_val": {
+      "mean_1to1": 0.42106227780610667,
+      "mean_top1": 0.44783384005480387,
+      "mean_shift": 0.0267715622486972,
+      "min_1to1": 0.020385025445885215,
+      "min_top1": 0.1509916305914259,
+      "n_probes_where_top1_is_higher": 49,
+      "n_probes": 166
+    },
+    "implication": "真人 1:1 分数的最小值远低于 1:N top-1 的最小值，说明「本人刷脸」在 1:1 口径下确实存在被拒风险；1:N 检索取最大值会掩盖这一点。这正是方案 B 把流程约束为1:1 声明式核验的价值所在。"
+  }
+}

@@ -8,6 +8,7 @@ set "PYTHONIOENCODING=utf-8"
 set "PYTHON_BIN="
 if defined FACEID_PYTHON if exist "%FACEID_PYTHON%" set "PYTHON_BIN=%FACEID_PYTHON%"
 if not defined PYTHON_BIN if exist ".venv\Scripts\python.exe" set "PYTHON_BIN=.venv\Scripts\python.exe"
+if not defined PYTHON_BIN if exist ".venv\python.exe" set "PYTHON_BIN=.venv\python.exe"
 if not defined PYTHON_BIN if exist "D:\anaconda3\envs\faceid311\python.exe" set "PYTHON_BIN=D:\anaconda3\envs\faceid311\python.exe"
 if defined PYTHON_BIN goto run_quoted
 where py >nul 2>nul
