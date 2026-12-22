@@ -1,0 +1,762 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="description" content="FaceID 校园人脸识别门禁系统的本地可视化演示：1:N 识别、可撤销模板、1:1 声明式核验、CKKS 密态比对与统一评测。">
+  <title>FaceID · 校园人脸识别门禁可视化</title>
+  <link rel="icon" type="image/svg+xml" href="assets/logo.svg">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">跳到主要内容</a>
+
+  <svg class="svg-sprite" aria-hidden="true" focusable="false">
+    <defs>
+      <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></symbol>
+      <symbol id="i-scan" viewBox="0 0 24 24"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2"/><path d="M8 10.5V10a4 4 0 0 1 8 0v.5M9 14h.01M15 14h.01M10 17c1.3.8 2.7.8 4 0"/></symbol>
+      <symbol id="i-chart" viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/><path d="m16 8 2.5-2.5L21 8"/></symbol>
+      <symbol id="i-key" viewBox="0 0 24 24"><circle cx="8" cy="15" r="4"/><path d="m11 12 8-8M16 7l3 3M18.5 4.5l2 2"/><circle cx="8" cy="15" r="1" fill="currentColor" stroke="none"/></symbol>
+      <symbol id="i-badge" viewBox="0 0 24 24"><path d="M12 3 4.5 6v5.3c0 4.5 3 8.1 7.5 9.7 4.5-1.6 7.5-5.2 7.5-9.7V6L12 3Z"/><path d="m8.5 12 2.3 2.3 4.7-4.8"/></symbol>
+      <symbol id="i-lock" viewBox="0 0 24 24"><rect x="4.5" y="10" width="15" height="10.5" rx="2.5"/><path d="M8 10V7.5a4 4 0 0 1 8 0V10M12 14.5v2.5"/></symbol>
+      <symbol id="i-file" viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6V3Z"/><path d="M14 3v4h4M9 12h6M9 16h6M9 8h2.5"/></symbol>
+      <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+      <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+      <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M6.2 8.5A7 7 0 0 1 19 9l1 3M5 12l-1 3a7 7 0 0 0 12.8.5"/></symbol>
+      <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v12M7.5 11 12 15.5 16.5 11M4 19h16"/></symbol>
+      <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M4 12h15M13 6l6 6-6 6"/></symbol>
+      <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
+      <symbol id="i-check" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8 12.2 2.6 2.6 5.5-5.6"/></symbol>
+      <symbol id="i-x" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m9 9 6 6M15 9l-6 6"/></symbol>
+      <symbol id="i-alert" viewBox="0 0 24 24"><path d="M10.3 4.2 2.8 17a2 2 0 0 0 1.7 3h15a2 2 0 0 0 1.7-3L13.7 4.2a2 2 0 0 0-3.4 0Z"/><path d="M12 9v4.5M12 17h.01"/></symbol>
+      <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></symbol>
+      <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></symbol>
+      <symbol id="i-database" viewBox="0 0 24 24"><ellipse cx="12" cy="6" rx="8" ry="3"/><path d="M4 6v6c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"/></symbol>
+      <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3 5 6v5.5c0 4.2 2.8 7.5 7 9.2 4.2-1.7 7-5 7-9.2V6l-7-3Z"/><path d="M9 12h6M12 9v6"/></symbol>
+      <symbol id="i-card" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M3 10h18M7 15h4"/></symbol>
+      <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4.5 21a7.5 7.5 0 0 1 15 0"/></symbol>
+      <symbol id="i-cpu" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/><rect x="9.5" y="9.5" width="5" height="5" rx="1"/><path d="M9 3v3M15 3v3M9 18v3M15 18v3M3 9h3M3 15h3M18 9h3M18 15h3"/></symbol>
+      <symbol id="i-eye-off" viewBox="0 0 24 24"><path d="m3 3 18 18M10.6 5.2c.5-.1 1-.2 1.4-.2 5 0 8.5 4.5 9 7- .2 1-1 2.6-2.4 4M6.2 6.6C3.8 8.2 3 10.8 3 12c.5 2.5 4 7 9 7 1.5 0 2.9-.4 4.1-1M9.9 9.9a3 3 0 0 0 4.2 4.2"/></symbol>
+      <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 4.5 4.5"/></symbol>
+      <symbol id="i-server" viewBox="0 0 24 24"><rect x="3.5" y="4" width="17" height="6.5" rx="2"/><rect x="3.5" y="13.5" width="17" height="6.5" rx="2"/><path d="M7 7.2h.01M7 16.8h.01M11 7.2h5M11 16.8h5"/></symbol>
+      <symbol id="i-sparkles" viewBox="0 0 24 24"><path d="m12 3 1.3 4.2L17.5 8.5l-4.2 1.3L12 14l-1.3-4.2-4.2-1.3 4.2-1.3L12 3ZM19 15l.7 2.3L22 18l-2.3.7L19 21l-.7-2.3L16 18l2.3-.7L19 15ZM5 13l.6 2.1L7.7 16l-2.1.6L5 19l-.6-2.4L2.3 16l2.1-.9L5 13Z"/></symbol>
+      <symbol id="i-camera" viewBox="0 0 24 24"><path d="M4 8.5A2.5 2.5 0 0 1 6.5 6h1.2l1.1-1.7h6.4L16.3 6h1.2A2.5 2.5 0 0 1 20 8.5v8A2.5 2.5 0 0 1 17.5 19h-11A2.5 2.5 0 0 1 4 16.5v-8Z"/><circle cx="12" cy="12.3" r="3.6"/></symbol>
+      <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 16V5M7.5 9.5 12 5l4.5 4.5M5 14v3.5A1.5 1.5 0 0 0 6.5 19h11a1.5 1.5 0 0 0 1.5-1.5V14"/></symbol>
+      <symbol id="i-image" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="8.5" cy="9.5" r="1.6"/><path d="m4 17 5-4.5 3.5 3 2.4-2.2L20 17.5"/></symbol>
+      <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4.5h6V7M7 7l1 13h8l1-13M10 11v5.5M14 11v5.5"/></symbol>
+      <symbol id="i-pipe" viewBox="0 0 24 24"><circle cx="5" cy="12" r="2.5"/><circle cx="19" cy="6" r="2.5"/><circle cx="19" cy="18" r="2.5"/><path d="m7.3 11 9.3-4M7.3 13l9.3 4"/></symbol>
+    </defs>
+  </svg>
+
+  <button type="button" class="nav-backdrop" id="nav-backdrop" tabindex="-1" aria-label="关闭导航"></button>
+
+  <div class="app-layout">
+    <aside class="sidebar" id="sidebar" aria-label="主导航">
+      <div class="sidebar-head">
+        <a class="brand" href="#overview" data-goto="overview" aria-label="FaceID 首页">
+          <img src="assets/logo.svg" width="44" height="44" alt="">
+          <span class="brand-copy">
+            <span class="brand-name">FaceID</span>
+            <span class="brand-sub">ACCESS LAB</span>
+          </span>
+        </a>
+        <button type="button" class="icon-btn sidebar-close" id="nav-close" aria-label="关闭导航">
+          <svg class="icon"><use href="#i-close"></use></svg>
+        </button>
+      </div>
+
+      <div class="project-plate">
+        <span class="plate-code">EXP5 · T1</span>
+        <p>校园人脸识别门禁系统</p>
+        <small>合规优化 · 可视化实验台</small>
+      </div>
+
+      <nav class="nav" aria-label="功能导航">
+        <p class="nav-label">工作台</p>
+        <a class="nav-link is-active" href="#overview" data-view="overview" aria-current="page">
+          <svg class="icon"><use href="#i-grid"></use></svg><span>系统总览</span><span class="nav-marker"></span>
+        </a>
+        <a class="nav-link nav-link-live" href="#photo" data-view="photo">
+          <svg class="icon"><use href="#i-camera"></use></svg><span>真实照片识别</span><span class="nav-new-badge">NEW</span>
+        </a>
+        <a class="nav-link" href="#baseline" data-view="baseline">
+          <svg class="icon"><use href="#i-scan"></use></svg><span>1:N 人脸识别</span><span class="nav-marker"></span>
+        </a>
+        <a class="nav-link" href="#evaluation" data-view="evaluation">
+          <svg class="icon"><use href="#i-chart"></use></svg><span>综合评测</span><span class="nav-marker"></span>
+        </a>
+
+        <p class="nav-label nav-label-spaced">四大优化视角</p>
+        <a class="nav-link" href="#scheme-a" data-view="scheme-a">
+          <svg class="icon"><use href="#i-key"></use></svg><span>方案 A · 可撤销模板</span><span class="nav-marker"></span>
+        </a>
+        <a class="nav-link" href="#scheme-b" data-view="scheme-b">
+          <svg class="icon"><use href="#i-badge"></use></svg><span>方案 B · 声明式核验</span><span class="nav-marker"></span>
+        </a>
+        <a class="nav-link" href="#scheme-c" data-view="scheme-c">
+          <svg class="icon"><use href="#i-lock"></use></svg><span>方案 C · 密态比对</span><span class="nav-marker"></span>
+        </a>
+
+        <p class="nav-label nav-label-spaced">证据与归档</p>
+        <a class="nav-link" href="#reports" data-view="reports">
+          <svg class="icon"><use href="#i-file"></use></svg><span>实验报告</span><span class="nav-marker"></span>
+        </a>
+      </nav>
+
+      <div class="sidebar-foot">
+        <div class="service-chip">
+          <span class="status-dot is-booting" id="sidebar-status-dot"></span>
+          <div>
+            <strong id="sidebar-status-text">正在连接本地服务</strong>
+            <small>127.0.0.1 · 仅本机访问</small>
+          </div>
+        </div>
+        <div class="sidebar-tiny">仅用于课程演示 · 不使用真实学生人脸</div>
+      </div>
+    </aside>
+
+    <div class="workspace">
+      <header class="topbar">
+        <div class="topbar-left">
+          <button type="button" class="icon-btn mobile-only" id="nav-toggle" aria-label="打开导航" aria-controls="sidebar" aria-expanded="false">
+            <svg class="icon"><use href="#i-menu"></use></svg>
+          </button>
+          <div class="breadcrumb" aria-label="当前位置">
+            <span>FaceID</span><svg class="icon crumb-chevron"><use href="#i-chevron"></use></svg><strong id="page-crumb">系统总览</strong>
+          </div>
+        </div>
+        <div class="topbar-right">
+          <span class="env-pill"><span class="env-pip"></span>合成数据演练</span>
+          <div class="top-status" title="本地服务状态">
+            <span class="status-dot is-booting" id="topbar-status-dot"></span>
+            <span id="topbar-status-text">连接中</span>
+          </div>
+          <button type="button" class="btn btn-ghost btn-sm hide-sm" id="btn-refresh-health" title="重新检查本地服务状态">
+            <svg class="icon"><use href="#i-refresh"></use></svg><span>刷新状态</span>
+          </button>
+          <button type="button" class="btn btn-outline btn-sm hide-sm" id="btn-export" title="导出脱敏摘要 JSON">
+            <svg class="icon"><use href="#i-download"></use></svg><span>导出摘要</span>
+          </button>
+        </div>
+      </header>
+
+      <main id="main" tabindex="-1">
+        <!-- ============================== OVERVIEW ============================== -->
+        <section class="view is-active" id="view-overview" data-view="overview" aria-labelledby="overview-title">
+          <div class="hero-panel">
+            <div class="hero-copy">
+              <p class="eyebrow"><span class="eyebrow-line"></span> CAMPUS ACCESS · PRIVACY LAB</p>
+              <h1 id="overview-title">让每一次通行，<br><span class="text-gradient">都有据可依。</span></h1>
+              <p class="hero-lead">把一次刷脸拆开来看：谁被识别、模板如何撤销、拒绝刷脸是否仍有同等通道、密文能否独立完成比对。四个视角，一个可交互的门禁实验台。</p>
+              <div class="hero-actions">
+                <a class="btn btn-primary" href="#photo" data-goto="photo"><svg class="icon"><use href="#i-camera"></use></svg>上传照片识别</a>
+                <a class="btn btn-glass" href="#baseline" data-goto="baseline"><svg class="icon"><use href="#i-scan"></use></svg>合成方案演示</a>
+                <a class="btn btn-glass" href="#evaluation" data-goto="evaluation"><svg class="icon"><use href="#i-chart"></use></svg>查看综合评测</a>
+              </div>
+              <div class="hero-tags">
+                <span class="hero-tag"><span class="tag-dot blue"></span><span id="hero-tag-identities">6 个注册身份</span></span>
+                <span class="hero-tag"><span class="tag-dot teal"></span>阈值 <span id="hero-tag-threshold">0.68</span></span>
+                <span class="hero-tag"><span class="tag-dot violet"></span>合成向量演示</span>
+              </div>
+            </div>
+            <div class="hero-visual" aria-label="抽象人脸特征网格示意">
+              <div class="orbit orbit-one"></div>
+              <div class="orbit orbit-two"></div>
+              <div class="scan-frame"><canvas id="face-canvas" width="340" height="340" role="img" aria-label="计算机视觉风格的抽象人脸网格动画，不是真人照片"></canvas></div>
+              <div class="float-chip chip-feature"><span class="chip-pulse"></span>特征向量 · 512D</div>
+              <div class="float-chip chip-threshold"><svg class="icon"><use href="#i-shield"></use></svg>余弦阈值 0.68</div>
+              <div class="float-chip chip-mode"><span class="chip-pulse teal"></span>SIMULATED PIPELINE</div>
+            </div>
+          </div>
+
+          <div class="notice notice-amber" id="overview-warning">
+            <svg class="icon"><use href="#i-alert"></use></svg>
+            <p><strong>演示数据声明</strong><span id="overview-warning-text">当前实时操作使用合成 Embedding，仅用于验证项目流程与指标口径，不能作为正式实验结论。</span></p>
+          </div>
+
+          <div class="stat-grid" aria-label="核心数据概览">
+            <article class="stat-card">
+              <div class="stat-icon tone-blue"><svg class="icon"><use href="#i-user"></use></svg></div>
+              <div class="stat-main"><span class="stat-label">注册身份</span><strong class="stat-value" id="stat-identities">—</strong><small>可被基线检索的合成身份</small></div>
+              <span class="stat-index">01</span>
+            </article>
+            <article class="stat-card">
+              <div class="stat-icon tone-teal"><svg class="icon"><use href="#i-scan"></use></svg></div>
+              <div class="stat-main"><span class="stat-label">真实探测样本</span><strong class="stat-value" id="stat-probes">—</strong><small>正常质量 + 低质量各半</small></div>
+              <span class="stat-index">02</span>
+            </article>
+            <article class="stat-card">
+              <div class="stat-icon tone-amber"><svg class="icon"><use href="#i-eye-off"></use></svg></div>
+              <div class="stat-main"><span class="stat-label">冒名探测样本</span><strong class="stat-value" id="stat-intruders">—</strong><small>来自未注册身份的访问尝试</small></div>
+              <span class="stat-index">03</span>
+            </article>
+            <article class="stat-card">
+              <div class="stat-icon tone-violet"><svg class="icon"><use href="#i-shield"></use></svg></div>
+              <div class="stat-main"><span class="stat-label">统一判定阈值</span><strong class="stat-value" id="stat-threshold">—</strong><small>实时模块共享的余弦相似度阈值</small></div>
+              <span class="stat-index">04</span>
+            </article>
+          </div>
+
+          <div class="section-heading">
+            <div><p class="eyebrow">FOUR PERSPECTIVES</p><h2>沿着一条主线的四种优化</h2></div>
+            <p>从中央明文 1:N 基线出发，分别从数据层、流程层、计算层回答不同的合规风险。</p>
+          </div>
+          <div class="solution-grid">
+            <a class="solution-card accent-slate" href="#baseline" data-goto="baseline">
+              <div class="solution-top"><span class="solution-no">00</span><span class="solution-icon"><svg class="icon"><use href="#i-search"></use></svg></span></div>
+              <span class="tag tag-slate">对照基线</span>
+              <h3>原方案 · 1:N 识别</h3>
+              <p>中央存储明文模板，现场特征与全库逐一比较，直接回答“你是谁”。</p>
+              <div class="solution-foot"><span>全校式检索 · 明文模板</span><span class="solution-go"><svg class="icon"><use href="#i-arrow"></use></svg></span></div>
+            </a>
+            <a class="solution-card accent-blue" href="#scheme-a" data-goto="scheme-a">
+              <div class="solution-top"><span class="solution-no">01</span><span class="solution-icon"><svg class="icon"><use href="#i-key"></use></svg></span></div>
+              <span class="tag tag-blue">数据层 · 方案 A</span>
+              <h3>可撤销模板</h3>
+              <p>个人密钥将 512 维特征投影为 256 维模板；销毁密钥，旧模板立即不可用。</p>
+              <div class="solution-foot"><span>随机投影 · 密钥销毁</span><span class="solution-go"><svg class="icon"><use href="#i-arrow"></use></svg></span></div>
+            </a>
+            <a class="solution-card accent-violet" href="#scheme-b" data-goto="scheme-b">
+              <div class="solution-top"><span class="solution-no">02</span><span class="solution-icon"><svg class="icon"><use href="#i-badge"></use></svg></span></div>
+              <span class="tag tag-violet">流程层 · 方案 B</span>
+              <h3>声明式 1:1 核验</h3>
+              <p>先声明身份，再只与本人模板比较；拒绝刷脸仍可使用刷卡或人工通道。</p>
+              <div class="solution-foot"><span>缩小范围 · 同等替代通道</span><span class="solution-go"><svg class="icon"><use href="#i-arrow"></use></svg></span></div>
+            </a>
+            <a class="solution-card accent-teal" href="#scheme-c" data-goto="scheme-c">
+              <div class="solution-top"><span class="solution-no">03</span><span class="solution-icon"><svg class="icon"><use href="#i-lock"></use></svg></span></div>
+              <span class="tag tag-teal">计算层 · 方案 C</span>
+              <h3>CKKS 密态比对</h3>
+              <p>服务端在没有私钥的前提下，仅对密文向量做内积并返回密文分数。</p>
+              <div class="solution-foot"><span id="overview-c-state">等待检测后端</span><span class="solution-go"><svg class="icon"><use href="#i-arrow"></use></svg></span></div>
+            </a>
+          </div>
+
+          <div class="overview-lower">
+            <article class="panel distribution-panel">
+              <div class="panel-head">
+                <div><p class="eyebrow">DEMO DATASET</p><h3>样本构成</h3></div>
+                <span class="tag tag-neutral" id="overview-dataset-tag">合成 Embedding</span>
+              </div>
+              <div class="distribution-bars" id="sample-distribution" aria-label="演示样本条件分布"></div>
+            </article>
+            <article class="panel status-panel">
+              <div class="panel-head">
+                <div><p class="eyebrow">LOCAL RUNTIME</p><h3>后端环境速览</h3></div>
+                <span class="tag tag-neutral" id="overview-runtime-tag">检查中</span>
+              </div>
+              <div class="status-list" id="backend-status-list" aria-live="polite"></div>
+            </article>
+          </div>
+        </section>
+
+        <!-- ============================== REAL PHOTO ============================== -->
+        <section class="view" id="view-photo" data-view="photo" aria-labelledby="photo-title" hidden>
+          <header class="page-header photo-page-header">
+            <div>
+              <p class="eyebrow">REAL FACE STUDIO · LOCAL BIOMETRIC LAB</p>
+              <h2 id="photo-title">真实照片识别与活体核验</h2>
+              <p>上传真实照片或开启摄像头完成随机动作活体，由本机 ArcFace 提取 512 维真实特征并与你的本地身份库比对。所有照片、摄像头帧和特征只在本机处理。</p>
+            </div>
+            <div class="header-badges">
+              <span class="tag tag-teal" id="photo-engine-badge">正在检查本地模型</span>
+              <span class="tag tag-slate">本地处理 · 不保存原图</span>
+            </div>
+          </header>
+
+          <div class="photo-stat-grid">
+            <article class="photo-stat"><span>已注册真实身份</span><strong id="photo-stat-profiles">—</strong><small>仅保存昵称与 512 维特征</small></article>
+            <article class="photo-stat"><span>匹配阈值</span><strong id="photo-stat-match-threshold">0.40</strong><small>可在身份库下方调整</small></article>
+            <article class="photo-stat"><span>活体阈值</span><strong id="photo-stat-liveness-threshold">0.55</strong><small>低于阈值即阻止识别</small></article>
+            <article class="photo-stat"><span>判定策略</span><strong id="photo-stat-decision">Top-1 + 间隔</strong><small>多身份时要求区分度 ≥ 0.05</small></article>
+          </div>
+
+          <div class="photo-studio-grid">
+            <article class="panel photo-input-panel">
+              <div class="photo-mode-tabs" role="tablist" aria-label="选择真实照片输入方式">
+                <button type="button" class="photo-mode-tab is-active" data-photo-mode="upload" role="tab" aria-selected="true">
+                  <svg class="icon"><use href="#i-upload"></use></svg><span>上传照片</span>
+                </button>
+                <button type="button" class="photo-mode-tab" data-photo-mode="camera" role="tab" aria-selected="false">
+                  <svg class="icon"><use href="#i-camera"></use></svg><span>实时摄像头</span><small class="tab-badge">动作活体</small>
+                </button>
+              </div>
+
+              <div class="photo-mode-panel" id="photo-upload-panel">
+                <input type="file" id="photo-file-input" accept="image/jpeg,image/png,image/webp" hidden>
+                <div class="photo-dropzone" id="photo-dropzone" tabindex="0" role="button" aria-controls="photo-file-input" aria-label="选择或拖入一张人脸照片">
+                  <div class="photo-preview-wrap" id="photo-preview-wrap" hidden>
+                    <img id="photo-preview" alt="待处理的照片本地预览">
+                    <div class="photo-preview-overlay"><span>本地预览 · 不会上传外部</span></div>
+                  </div>
+                  <div class="photo-drop-empty" id="photo-drop-empty">
+                    <div class="photo-drop-icon"><svg class="icon"><use href="#i-image"></use></svg></div>
+                    <strong>拖入照片，或点击选择</strong>
+                    <p>支持 JPG / PNG / WebP，最大 8 MB。建议使用单人正脸、光线充足、清晰无遮挡的照片。</p>
+                    <span class="photo-browse-chip">选择照片<svg class="icon"><use href="#i-arrow"></use></svg></span>
+                  </div>
+                </div>
+                <div class="photo-file-meta" id="photo-file-meta"><span>尚未选择照片</span></div>
+
+                <div class="photo-form-grid">
+                  <div class="form-field">
+                    <label for="photo-name">注册昵称</label>
+                    <input type="text" id="photo-name" maxlength="24" value="我" placeholder="例如：我" autocomplete="off" spellcheck="false">
+                    <p class="field-hint">同名身份会追加样本并更新特征均值，无需重复建库。</p>
+                  </div>
+                  <div class="form-field">
+                    <span class="photo-consent-label">处理授权</span>
+                    <label class="check-row photo-consent">
+                      <input type="checkbox" id="photo-upload-consent">
+                      <span class="check-box"><svg class="icon"><use href="#i-check"></use></svg></span>
+                      <span><strong>我同意仅在本机处理这张照片</strong><small>注册时只保存昵称与特征向量，不保存原图。</small></span>
+                    </label>
+                  </div>
+                </div>
+                <div class="photo-action-row">
+                  <button type="button" class="btn btn-primary" id="photo-identify-btn" disabled><svg class="icon"><use href="#i-scan"></use></svg><span>识别这张照片</span></button>
+                  <button type="button" class="btn btn-teal" id="photo-enroll-btn" disabled><svg class="icon"><use href="#i-user"></use></svg><span>注册 / 追加到身份库</span></button>
+                </div>
+              </div>
+
+              <div class="photo-mode-panel" id="photo-camera-panel" hidden>
+                <div class="photo-camera-frame" id="photo-camera-frame">
+                  <video id="photo-camera-video" playsinline muted aria-label="摄像头活体取景预览"></video>
+                  <canvas id="photo-camera-canvas" hidden></canvas>
+                  <div class="camera-guide" aria-hidden="true"><span class="camera-oval"></span><span class="camera-scanline"></span><i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i></div>
+                  <div class="camera-placeholder" id="photo-camera-placeholder">
+                    <span class="camera-placeholder-icon"><svg class="icon"><use href="#i-camera"></use></svg></span>
+                    <strong>摄像头未开启</strong>
+                    <p>点击下方按钮并允许浏览器使用摄像头。视频帧只发送到本机 127.0.0.1 服务。</p>
+                  </div>
+                  <div class="camera-live-status" id="photo-camera-live-status" hidden><span class="status-dot is-online"></span><span>活体取景中</span></div>
+                  <div class="camera-snapshot-wrap" id="photo-camera-snapshot-wrap" hidden><img id="photo-camera-snapshot" alt="活体通过时捕捉的画面"></div>
+                </div>
+                <div class="camera-prompt-card" id="photo-camera-prompt">
+                  <span class="prompt-kicker">LIVENESS CHALLENGE</span>
+                  <strong id="photo-camera-title">准备开始随机动作活体</strong>
+                  <p id="photo-camera-hint">将进行 3 个随机动作：眨眼 / 转头 / 张嘴。请保持整张脸位于取景框内。</p>
+                </div>
+                <div class="camera-challenge-row" id="photo-camera-challenges" hidden></div>
+                <div class="camera-progress" id="photo-camera-progress-wrap" hidden><div class="camera-progress-track"><div id="photo-camera-progress-fill"></div></div><span id="photo-camera-progress-text">0 / 3</span></div>
+                <label class="check-row photo-consent camera-consent-row">
+                  <input type="checkbox" id="photo-camera-consent">
+                  <span class="check-box"><svg class="icon"><use href="#i-check"></use></svg></span>
+                  <span><strong>我同意在本机进行摄像头活体检测</strong><small>原始视频不保存；只在本机会话中验证动作与被动活体分数。</small></span>
+                </label>
+                <div class="photo-action-row">
+                  <button type="button" class="btn btn-primary" id="photo-camera-start" disabled><svg class="icon"><use href="#i-camera"></use></svg><span>开启摄像头并开始活体</span></button>
+                  <button type="button" class="btn btn-outline" id="photo-camera-retry" hidden><svg class="icon"><use href="#i-refresh"></use></svg><span>重新检测</span></button>
+                  <button type="button" class="btn btn-ghost" id="photo-camera-stop" hidden><svg class="icon"><use href="#i-x"></use></svg><span>停止摄像头</span></button>
+                </div>
+                <div class="camera-passed-actions" id="photo-camera-passed-actions" hidden>
+                  <div class="camera-passed-head"><span class="passed-mark"><svg class="icon"><use href="#i-check"></use></svg></span><div><strong>动作活体通过</strong><small>本次采集的人脸仅可继续使用一次，识别或注册后立即失效。</small></div></div>
+                  <div class="camera-passed-form">
+                    <div class="form-field"><label for="photo-camera-name">注册昵称</label><input type="text" id="photo-camera-name" maxlength="24" value="我" autocomplete="off" spellcheck="false"></div>
+                    <div class="photo-action-row">
+                      <button type="button" class="btn btn-primary" id="photo-camera-identify"><svg class="icon"><use href="#i-scan"></use></svg><span>识别本次活体</span></button>
+                      <button type="button" class="btn btn-teal" id="photo-camera-enroll"><svg class="icon"><use href="#i-user"></use></svg><span>注册 / 追加身份</span></button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </article>
+
+            <article class="panel photo-result-panel" id="photo-result" aria-live="polite">
+              <div class="empty-state photo-empty">
+                <div class="empty-visual teal"><svg class="icon"><use href="#i-sparkles"></use></svg></div>
+                <h3>等待真实照片或实时活体</h3>
+                <p>在左侧选择一张正脸照片，或开启摄像头完成随机动作活体。结果会明确区分单图被动活体、摄像头动作活体与身份匹配状态。</p>
+              </div>
+            </article>
+          </div>
+
+          <div class="photo-bottom-grid">
+            <article class="panel photo-profiles-panel">
+              <div class="panel-head">
+                <div><p class="eyebrow">LOCAL IDENTITY VAULT</p><h3>本地真实身份库</h3><p class="panel-subtitle">仅保存昵称与特征向量；删除后不可恢复，不会保存原始照片。</p></div>
+                <span class="tag tag-neutral" id="photo-profiles-count">0 个身份</span>
+              </div>
+              <div class="photo-profiles" id="photo-profiles-list"></div>
+            </article>
+            <article class="panel photo-settings-panel">
+              <div class="panel-head">
+                <div><p class="eyebrow">DECISION THRESHOLD</p><h3>匹配阈值</h3></div>
+                <span class="tag tag-blue mono" id="photo-threshold-display">0.40</span>
+              </div>
+              <label class="sr-only" for="photo-threshold">匹配阈值</label>
+              <input class="photo-range" type="range" id="photo-threshold" min="0.25" max="0.75" step="0.01" value="0.40">
+              <div class="range-scale"><span>0.25 · 宽松</span><span>0.40 · 推荐</span><span>0.75 · 严格</span></div>
+              <p class="photo-settings-note">阈值只影响身份匹配判定，不会绕过活体检查。提高阈值更保守，降低阈值更容易命中但误识风险更高；多身份时还要求 Top-1 与 Top-2 分数间隔 ≥ 0.05。</p>
+              <div class="photo-privacy-note">
+                <span class="privacy-icon"><svg class="icon"><use href="#i-shield"></use></svg></span>
+                <div><strong>本地隐私与安全边界</strong><p>照片与摄像头帧只在本机内存中处理，不上传外部；注册时只存昵称和 ArcFace 特征。活体检测为课程演示级，无法保证抵御高精度重放或深度伪造，不用于真实门禁安全决策。</p></div>
+              </div>
+            </article>
+          </div>
+        </section>
+        <!-- ============================== BASELINE ============================== -->
+        <section class="view" id="view-baseline" data-view="baseline" aria-labelledby="baseline-title" hidden>
+          <header class="page-header">
+            <div>
+              <p class="eyebrow">BASELINE · 1:N IDENTIFICATION</p>
+              <h2 id="baseline-title">原方案：把脸放进全库搜索</h2>
+              <p>采集现场特征后，与中央明文模板库中的每个已注册身份逐一比较，取全局最高分决定“你是谁”。</p>
+            </div>
+            <div class="header-badges"><span class="tag tag-warn">对照基线</span><span class="tag tag-slate">1:N 闭集识别</span></div>
+          </header>
+
+          <div class="workbench-grid">
+            <article class="panel control-panel">
+              <div class="panel-head">
+                <div><p class="eyebrow">REQUEST</p><h3>选择一次演示请求</h3></div>
+                <span class="step-chip">STEP 01</span>
+              </div>
+              <div class="form-field">
+                <label for="baseline-user">观察对象</label>
+                <div class="select-shell"><select id="baseline-user" aria-describedby="baseline-user-hint"></select></div>
+                <p class="field-hint" id="baseline-user-hint">已注册身份会进入全库检索；未注册冒名者用于验证基线能否拒绝陌生人。</p>
+              </div>
+              <div class="form-field">
+                <label for="baseline-sample">现场探测样本</label>
+                <div class="select-shell"><select id="baseline-sample" aria-describedby="baseline-sample-hint"></select></div>
+                <p class="field-hint" id="baseline-sample-hint">同一条现场向量将与 6 个明文模板依次比较。</p>
+              </div>
+              <div class="sample-info" id="baseline-sample-info">
+                <span class="sample-pulse"></span><span>选择样本后，这里会显示它的采集条件。</span>
+              </div>
+              <button type="button" class="btn btn-primary btn-block" id="baseline-run">
+                <svg class="icon"><use href="#i-scan"></use></svg><span>执行 1:N 识别</span>
+              </button>
+              <p class="micro-note"><svg class="icon"><use href="#i-info"></use></svg>余弦相似度不是概率；分数越高表示方向越接近。</p>
+            </article>
+
+            <article class="panel result-panel" id="baseline-result" aria-live="polite">
+              <div class="empty-state">
+                <div class="empty-visual"><svg class="icon"><use href="#i-scan"></use></svg></div>
+                <h3>等待一次识别请求</h3>
+                <p>在左侧选择观察对象与探测样本，点击“执行 1:N 识别”。结果会展示 Top-1 身份、阈值判定与全库候选排名。</p>
+              </div>
+            </article>
+          </div>
+
+          <div class="risk-grid">
+            <article class="risk-card"><span class="risk-no">01</span><h3>明文集中存储</h3><p>中央服务器能直接看到并比对每个已注册用户的原始特征向量。</p></article>
+            <article class="risk-card"><span class="risk-no">02</span><h3>泄露影响面大</h3><p>一旦模板库被拖走，影响的是全库已注册用户，而不仅是一次通行记录。</p></article>
+            <article class="risk-card"><span class="risk-no">03</span><h3>身份搜索超出必要</h3><p>门禁只需确认“是否为本人”，未必要在全体身份中识别“这是谁”。</p></article>
+          </div>
+        </section>
+
+        <!-- ============================== SCHEME A ============================== -->
+        <section class="view" id="view-scheme-a" data-view="scheme-a" aria-labelledby="scheme-a-title" hidden>
+          <header class="page-header">
+            <div>
+              <p class="eyebrow">SCHEME A · DATA LAYER</p>
+              <h2 id="scheme-a-title">方案 A：可撤销模板与密钥销毁</h2>
+              <p>注册时签发个人密钥，把原始特征随机投影成 256 维模板。毕业或撤回同意时销毁密钥，归档中的旧模板随即失去比对能力。</p>
+            </div>
+            <div class="header-badges"><span class="tag tag-blue">数据层</span><span class="tag tag-slate">PIPL 第 47 / 51 条视角</span></div>
+          </header>
+
+          <div class="metric-grid">
+            <article class="metric-card"><span class="metric-label">活动模板</span><strong class="metric-value" id="a-template-state">—</strong><small>数据库只存投影后模板</small></article>
+            <article class="metric-card"><span class="metric-label">密钥状态</span><strong class="metric-value" id="a-key-version">—</strong><small>密钥单独存于 KeyVault</small></article>
+            <article class="metric-card"><span class="metric-label">归档旧模板</span><strong class="metric-value" id="a-archived">—</strong><small>归档保留向量但不可使用</small></article>
+            <article class="metric-card"><span class="metric-label">当前核验结果</span><strong class="metric-value metric-verdict" id="a-accepted">—</strong><small id="a-score-label">相似度 —</small></article>
+          </div>
+
+          <div class="workbench-grid workbench-wide-left">
+            <article class="panel control-panel">
+              <div class="panel-head">
+                <div><p class="eyebrow">TEMPLATE LIFECYCLE</p><h3>撤销与重新签发</h3></div>
+                <span class="tag tag-neutral" id="a-status-badge">加载中</span>
+              </div>
+              <div class="form-field">
+                <label for="a-user">操作身份</label>
+                <div class="select-shell"><select id="a-user"></select></div>
+              </div>
+              <div class="form-field">
+                <label for="a-sample">现场核验样本</label>
+                <div class="select-shell"><select id="a-sample"></select></div>
+                <p class="field-hint">可选择本人样本或未注册冒名样本，观察模板在撤销前后的行为。</p>
+              </div>
+              <div class="action-row">
+                <button type="button" class="btn btn-danger-soft" id="a-revoke">
+                  <svg class="icon"><use href="#i-key"></use></svg><span>撤销模板并销毁密钥</span>
+                </button>
+                <button type="button" class="btn btn-teal" id="a-reissue">
+                  <svg class="icon"><use href="#i-refresh"></use></svg><span>重新签发新模板</span>
+                </button>
+              </div>
+              <p class="micro-note"><svg class="icon"><use href="#i-info"></use></svg><span id="a-scope-note">撤销仅影响方案 A 的内存状态；重启服务后恢复初始模板。</span></p>
+            </article>
+
+            <article class="panel pipeline-panel">
+              <div class="panel-head">
+                <div><p class="eyebrow">TRANSFORM PIPELINE</p><h3>从原始特征到可撤销模板</h3></div>
+                <span class="tag tag-blue">教学级随机投影</span>
+              </div>
+              <div class="pipeline" id="a-pipeline">
+                <div class="pipe-node" id="a-node-raw">
+                  <span class="node-icon tone-blue"><svg class="icon"><use href="#i-database"></use></svg></span>
+                  <span class="node-kicker">输入</span><strong>原始特征</strong><small id="a-node-raw-meta">512D · 不进入模板库</small>
+                </div>
+                <div class="pipe-connector"><span></span><svg class="icon"><use href="#i-chevron"></use></svg></div>
+                <div class="pipe-node" id="a-node-key">
+                  <span class="node-icon tone-violet"><svg class="icon"><use href="#i-key"></use></svg></span>
+                  <span class="node-kicker">独立密钥</span><strong>随机投影</strong><small id="a-node-key-meta">—</small>
+                </div>
+                <div class="pipe-connector"><span></span><svg class="icon"><use href="#i-chevron"></use></svg></div>
+                <div class="pipe-node" id="a-node-template">
+                  <span class="node-icon tone-teal"><svg class="icon"><use href="#i-shield"></use></svg></span>
+                  <span class="node-kicker">模板库</span><strong>256D 模板</strong><small id="a-node-template-meta">—</small>
+                </div>
+                <div class="pipe-connector"><span></span><svg class="icon"><use href="#i-chevron"></use></svg></div>
+                <div class="pipe-node" id="a-node-result">
+                  <span class="node-icon tone-slate"><svg class="icon"><use href="#i-badge"></use></svg></span>
+                  <span class="node-kicker">核验</span><strong>—</strong><small id="a-node-result-meta">—</small>
+                </div>
+              </div>
+              <div class="inline-message" id="a-explanation"><svg class="icon"><use href="#i-info"></use></svg><span>选择身份后加载模板状态。</span></div>
+            </article>
+          </div>
+
+          <div class="split-grid">
+            <article class="panel">
+              <div class="panel-head"><div><p class="eyebrow">KEY VERSIONS</p><h3>签发记录</h3></div><span class="tag tag-neutral">当前进程</span></div>
+              <div class="timeline" id="a-history"></div>
+            </article>
+            <article class="panel insight-panel">
+              <div class="insight-mark"><svg class="icon"><use href="#i-key"></use></svg></div>
+              <div>
+                <p class="eyebrow">WHY IT WORKS</p>
+                <h3>为什么销毁密钥等于撤销模板？</h3>
+                <p>同一份原始特征在不同密钥下会被投影到互不关联的方向。归档里即使完整保留旧模板向量，没有对应密钥就无法重建投影，也无法再与任何现场样本比对。</p>
+                <div class="insight-facts">
+                  <span><strong>512D</strong> 原始特征</span><span><strong>256D</strong> 模板向量</span><span><strong>32 B</strong> 独立密钥</span>
+                </div>
+              </div>
+            </article>
+          </div>
+        </section>
+
+        <!-- ============================== SCHEME B ============================== -->
+        <section class="view" id="view-scheme-b" data-view="scheme-b" aria-labelledby="scheme-b-title" hidden>
+          <header class="page-header">
+            <div>
+              <p class="eyebrow">SCHEME B · PROCESS &amp; GOVERNANCE</p>
+              <h2 id="scheme-b-title">方案 B：先声明身份，再做 1:1 核验</h2>
+              <p>用户先用校园卡或二维码声明身份，摄像头只与该身份本人的一个模板比较。拒绝刷脸不是例外，而是与刷脸同等便利的正式通道。</p>
+            </div>
+            <div class="header-badges"><span class="tag tag-violet">流程与合规层</span><span class="tag tag-slate">1:1 + 替代通道</span></div>
+          </header>
+
+          <div class="fact-strip">
+            <div><span class="fact-value">1</span><div><strong>每次只比对 1 个模板</strong><small>不再遍历全库寻找“你是谁”</small></div></div>
+            <div><span class="fact-value">2</span><div><strong>灰区不自动放行</strong><small>临界结果必须转人工或替代通道复核</small></div></div>
+            <div><span class="fact-value">0</span><div><strong>替代通道不采集人脸</strong><small>凭证有效时与刷脸具有同等通行结果</small></div></div>
+          </div>
+
+          <div class="workbench-grid">
+            <article class="panel control-panel">
+              <div class="panel-head">
+                <div><p class="eyebrow">ACCESS REQUEST</p><h3>构造一次通行请求</h3></div>
+                <span class="step-chip">1:1</span>
+              </div>
+              <div class="form-field">
+                <label for="b-user">声明身份</label>
+                <div class="select-shell"><select id="b-user"></select></div>
+              </div>
+
+              <fieldset class="method-fieldset">
+                <legend>通行方式</legend>
+                <div class="method-tabs" role="group" aria-label="选择通行方式">
+                  <button type="button" class="method-tab is-active" data-method="face" aria-pressed="true"><svg class="icon"><use href="#i-scan"></use></svg><span>刷脸核验</span></button>
+                  <button type="button" class="method-tab" data-method="card" aria-pressed="false"><svg class="icon"><use href="#i-card"></use></svg><span>校园卡 / 二维码</span></button>
+                  <button type="button" class="method-tab" data-method="manual" aria-pressed="false"><svg class="icon"><use href="#i-user"></use></svg><span>人工通道</span></button>
+                </div>
+              </fieldset>
+
+              <div id="b-face-options">
+                <div class="form-field">
+                  <label for="b-sample">现场探测样本</label>
+                  <div class="select-shell"><select id="b-sample"></select></div>
+                  <p class="field-hint">“灰区样本”按阈值下沿构造，用于触发人工复核；冒名样本用于验证拒绝能力。</p>
+                </div>
+                <div class="check-list">
+                  <label class="check-row">
+                    <input type="checkbox" id="b-consent" checked>
+                    <span class="check-box"><svg class="icon"><use href="#i-check"></use></svg></span>
+                    <span><strong>已取得单独同意</strong><small>敏感个人信息处理前单独取得同意</small></span>
+                  </label>
+                  <label class="check-row">
+                    <input type="checkbox" id="b-notice" checked>
+                    <span class="check-box"><svg class="icon"><use href="#i-check"></use></svg></span>
+                    <span><strong>已确认门禁用途与替代通道告知</strong><small>知道处理目的、必要性以及可以不刷脸</small></span>
+                  </label>
+                </div>
+              </div>
+
+              <div id="b-alt-options" hidden>
+                <div class="alt-callout"><svg class="icon"><use href="#i-eye-off"></use></svg><div><strong>不采集人脸</strong><p>本次请求不会启动人脸比对，也不会产生生物特征处理事件。</p></div></div>
+                <label class="check-row">
+                  <input type="checkbox" id="b-valid" checked>
+                  <span class="check-box"><svg class="icon"><use href="#i-check"></use></svg></span>
+                  <span><strong>凭证校验有效</strong><small>关闭可模拟无效校园卡或人工凭证被拒绝</small></span>
+                </label>
+              </div>
+
+              <button type="button" class="btn btn-primary btn-block" id="b-run">
+                <svg class="icon"><use href="#i-badge"></use></svg><span>提交通行请求</span>
+              </button>
+            </article>
+
+            <article class="panel result-panel" id="b-result" aria-live="polite">
+              <div class="empty-state">
+                <div class="empty-visual violet"><svg class="icon"><use href="#i-badge"></use></svg></div>
+                <h3>等待一次门禁决策</h3>
+                <p>选择本人、冒名或灰区样本提交刷脸核验；也可以切到校园卡或人工通道，体验不刷脸时的同等通行结果。</p>
+              </div>
+            </article>
+          </div>
+
+          <article class="panel audit-panel">
+            <div class="panel-head">
+              <div><p class="eyebrow">MINIMIZED AUDIT</p><h3>最小化审计日志</h3><p class="panel-subtitle">只记录决策元数据：主体令牌、路线、结果、分数与原因；不保存原图或 embedding。</p></div>
+              <span class="tag tag-neutral" id="b-audit-count">0 条事件</span>
+            </div>
+            <div class="table-scroll">
+              <table class="data-table audit-table">
+                <thead><tr><th>时间</th><th>主体令牌</th><th>路线</th><th>决策</th><th>生物识别</th><th>分数</th><th>原因</th></tr></thead>
+                <tbody id="b-audit-body"><tr><td colspan="7" class="table-empty">尚未产生审计事件。提交一次通行请求后，这里会记录决策元数据。</td></tr></tbody>
+              </table>
+            </div>
+          </article>
+        </section>
+
+        <!-- ============================== SCHEME C ============================== -->
+        <section class="view" id="view-scheme-c" data-view="scheme-c" aria-labelledby="scheme-c-title" hidden>
+          <header class="page-header">
+            <div>
+              <p class="eyebrow">SCHEME C · CRYPTOGRAPHIC COMPUTING</p>
+              <h2 id="scheme-c-title">方案 C：让服务端只看见密文</h2>
+              <p>终端持有私钥并负责加密与最终解密；计算服务端只加载去私钥的公开上下文，对密文模板与查询做内积并返回密文分数。</p>
+            </div>
+            <div class="header-badges"><span class="tag tag-teal">计算层</span><span class="tag tag-neutral" id="c-backend-badge">正在检测后端</span></div>
+          </header>
+
+          <article class="panel pipeline-panel cipher-panel">
+            <div class="panel-head">
+              <div><p class="eyebrow">TRUST BOUNDARY</p><h3>密态比对数据流</h3></div>
+              <span class="tag tag-neutral">真实运行结果按本次后端标注</span>
+            </div>
+            <div class="cipher-pipeline" id="c-pipeline">
+              <div class="cipher-node"><span class="cipher-step">01</span><span class="node-icon tone-blue"><svg class="icon"><use href="#i-lock"></use></svg></span><strong>终端加密</strong><small>尚未发起比对</small></div>
+              <span class="cipher-link"><i></i><svg class="icon"><use href="#i-chevron"></use></svg></span>
+              <div class="cipher-node"><span class="cipher-step">02</span><span class="node-icon tone-teal"><svg class="icon"><use href="#i-server"></use></svg></span><strong>服务端密态内积</strong><small>公开上下文 · 无私钥</small></div>
+              <span class="cipher-link"><i></i><svg class="icon"><use href="#i-chevron"></use></svg></span>
+              <div class="cipher-node"><span class="cipher-step">03</span><span class="node-icon tone-violet"><svg class="icon"><use href="#i-cpu"></use></svg></span><strong>返回分数密文</strong><small>服务端无法解密</small></div>
+              <span class="cipher-link"><i></i><svg class="icon"><use href="#i-chevron"></use></svg></span>
+              <div class="cipher-node"><span class="cipher-step">04</span><span class="node-icon tone-blue"><svg class="icon"><use href="#i-key"></use></svg></span><strong>终端解密</strong><small>明文分数只在终端出现</small></div>
+            </div>
+          </article>
+
+          <div class="workbench-grid">
+            <article class="panel control-panel">
+              <div class="panel-head">
+                <div><p class="eyebrow">SECURE COMPARISON</p><h3>发起一次密态比对</h3></div>
+                <span class="step-chip">CKKS</span>
+              </div>
+              <div class="form-field">
+                <label for="c-user">模板所属身份</label>
+                <div class="select-shell"><select id="c-user"></select></div>
+              </div>
+              <div class="form-field">
+                <label for="c-sample">查询特征样本</label>
+                <div class="select-shell"><select id="c-sample"></select></div>
+                <p class="field-hint">可选择本人样本、冒名样本或临界样本，比较解密后的分数与阈值。</p>
+              </div>
+              <button type="button" class="btn btn-teal btn-block" id="c-run">
+                <svg class="icon"><use href="#i-lock"></use></svg><span>发起相似度比对</span>
+              </button>
+              <p class="micro-note"><svg class="icon"><use href="#i-info"></use></svg>首次比对会初始化后端；真实 CKKS 初始化可能需要数秒。未安装 TenSEAL 时会明确降级为未加密模拟。</p>
+            </article>
+
+            <article class="panel result-panel" id="c-result" aria-live="polite">
+              <div class="empty-state">
+                <div class="empty-visual teal"><svg class="icon"><use href="#i-lock"></use></svg></div>
+                <h3>等待一次密态比对</h3>
+                <p>选择身份和查询样本后发起比对。若后端为 TenSEAL-CKKS，将展示密文载荷、加解密耗时、服务端耗时与私钥隔离核验。</p>
+              </div>
+            </article>
+          </div>
+
+          <article class="panel threat-panel">
+            <div class="threat-icon"><svg class="icon"><use href="#i-shield"></use></svg></div>
+            <div>
+              <p class="eyebrow">THREAT MODEL</p>
+              <h3>保护边界与未覆盖范围</h3>
+              <p>闸机 / 终端持有含私钥的上下文；计算服务端只加载去私钥的公开上下文与密文模板，只能做密态内积。未覆盖终端自身被攻破、传输层攻击、活体检测与人脸模型偏差；传输层仍需另行配置 TLS。</p>
+            </div>
+          </article>
+        </section>
+
+        <!-- ============================== EVALUATION ============================== -->
+        <section class="view" id="view-evaluation" data-view="evaluation" aria-labelledby="evaluation-title" hidden>
+          <header class="page-header">
+            <div>
+              <p class="eyebrow">UNIFIED EVALUATION</p>
+              <h2 id="evaluation-title">综合评测：把四种方案放在同一把尺子上</h2>
+              <p>读取项目已有的 <code>results/evaluation.json</code>：同一批合成测试向量、同一阈值与统一指标口径，比较任务效果、隐私属性、公平性与成本。</p>
+            </div>
+            <div class="header-badges"><span class="tag tag-amber">已有结果快照</span><span class="tag tag-slate">不重新运行评测</span></div>
+          </header>
+          <div id="eval-content" aria-live="polite"></div>
+        </section>
+
+        <!-- ============================== REPORTS ============================== -->
+        <section class="view" id="view-reports" data-view="reports" aria-labelledby="reports-title" hidden>
+          <header class="page-header">
+            <div>
+              <p class="eyebrow">EVIDENCE ARCHIVE</p>
+              <h2 id="reports-title">实验报告与证据摘要</h2>
+              <p>汇总三位成员已经保存在项目中的结果文件：区分 LFW 公开照片实测、合成流程验证与真实 CKKS 历史证据。不加载原图，不暴露 embedding 或密钥。</p>
+            </div>
+            <div class="header-badges">
+              <button type="button" class="btn btn-outline btn-sm" id="report-download" disabled><svg class="icon"><use href="#i-download"></use></svg><span>导出脱敏摘要</span></button>
+            </div>
+          </header>
+          <div class="report-tabs" id="report-tabs" role="tablist" aria-label="选择成员报告"></div>
+          <div id="report-content" aria-live="polite"></div>
+        </section>
+      </main>
+
+      <footer class="workspace-footer">
+        <span>FaceID Access Lab · EXP5 T1</span>
+        <span>本地演示 <i></i> 合成数据 <i></i> 隐私合规可视化</span>
+      </footer>
+    </div>
+  </div>
+
+  <div class="toast-region" id="toast-region" role="status" aria-live="polite" aria-atomic="false"></div>
+
+  <dialog class="modal" id="confirm-dialog" aria-labelledby="confirm-title" aria-describedby="confirm-message">
+    <div class="modal-top">
+      <div class="modal-icon"><svg class="icon"><use href="#i-alert"></use></svg></div>
+      <button type="button" class="icon-btn" id="confirm-x" aria-label="关闭确认窗口"><svg class="icon"><use href="#i-close"></use></svg></button>
+    </div>
+    <h2 id="confirm-title">确认操作</h2>
+    <p id="confirm-message"></p>
+    <div class="modal-actions">
+      <button type="button" class="btn btn-ghost" id="confirm-cancel">取消</button>
+      <button type="button" class="btn btn-danger" id="confirm-ok">确认</button>
+    </div>
+  </dialog>
+
+  <script src="js/snapshot.js"></script>
+  <script src="js/face.js"></script>
+  <script src="js/photo.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

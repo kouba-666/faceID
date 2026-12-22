@@ -1,0 +1,5 @@
+# Real-photo recognition + liveness dependencies (Python 3.11, Windows x64)
+# Install from project root with the project's faceid311 interpreter:
+#   python -m pip install -r HTML\requirements-photo.txt
+opencv-python-headless==4.13.0.92
+faceliveness==0.1.0

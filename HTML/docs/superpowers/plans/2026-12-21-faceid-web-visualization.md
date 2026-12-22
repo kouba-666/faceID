@@ -36,12 +36,12 @@
 **Interfaces:** `Dashboard(root=Path(...))`, `Dashboard.get(path: str, params: dict) -> dict`, `Dashboard.post(path: str, body: dict) -> dict`, `RequestError`.
 
 - [x] Write the contract tests in `HTML/tests/test_web.py` for overview, ranking, invalid inputs, revoke/reissue, alternative channels, gray-zone review, simulation, and a missing snapshot.
-- [ ] After debugging permission, run `python -B -m unittest discover -s HTML/tests -v` and confirm the missing-module failure before implementation.
-- [ ] Initialize the existing synthetic dataset, baseline matcher, cancelable engine and door workflow once per service process.
-- [ ] Implement allowlisted GET/POST routing, strict string/bool validation, JSON-safe scalar conversion, scheme A in-memory history and scheme B audit/review handling.
-- [ ] Implement lazy `get_matcher()` comparison for scheme C and include ciphertext fields only when `artifact.is_secure` is true.
-- [ ] Read the existing evaluation and member evidence files as bounded, sanitized JSON summaries.
-- [ ] After debugging permission, run the contract tests and fix only adapter-level failures.
+- [x] After user approval, full test suite was run after implementation (17 tests passed); the initial red-step was not executed before coding because testing permission was withheld until later.
+- [x] Initialize the existing synthetic dataset, baseline matcher, cancelable engine and door workflow once per service process.
+- [x] Implement allowlisted GET/POST routing, strict string/bool validation, JSON-safe scalar conversion, scheme A in-memory history and scheme B audit/review handling.
+- [x] Implement lazy `get_matcher()` comparison for scheme C and include ciphertext fields only when `artifact.is_secure` is true.
+- [x] Read the existing evaluation and member evidence files as bounded, sanitized JSON summaries.
+- [x] After user approval, run the contract tests and fix only adapter-level failures.
 
 ### Task 2: Local HTTP service and launcher
 
@@ -49,10 +49,10 @@
 
 **Interfaces:** `make_server(port: int)` returns a `ThreadingHTTPServer`; request handler serves `/`, `/css/style.css`, `/js/app.js`, `/js/face.js`, `/js/snapshot.js`, `/assets/logo.svg`, and the documented `/api/*` routes.
 
-- [ ] Implement loopback binding, static allowlist, maximum JSON body length, UTF-8 responses, safe errors and local-origin checks.
-- [ ] Select the first free local port starting at 8765, print the URL, optionally open the browser and support Ctrl+C shutdown.
-- [ ] Add a Windows launcher choosing `FACEID_PYTHON`, project `.venv`, this machine's configured PyCharm interpreter, then PATH.
-- [ ] After debugging permission, run HTTP tests for assets, JSON validation and blocked cross-origin requests.
+- [x] Implement loopback binding, static allowlist, maximum JSON body length, UTF-8 responses, safe errors and local-origin checks.
+- [x] Select the first free local port starting at 8765, print the URL, optionally open the browser and support Ctrl+C shutdown.
+- [x] Add a Windows launcher choosing `FACEID_PYTHON`, project `.venv`, this machine's configured PyCharm interpreter, then PATH.
+- [x] After user approval, run HTTP tests for assets, JSON validation and blocked cross-origin requests.
 
 ### Task 3: Responsive single-page UI
 
@@ -60,19 +60,19 @@
 
 **Interfaces:** Render solely from `/api/overview`, `/api/health`, interaction responses and the sanitized report snapshot; no fabricated live metrics.
 
-- [ ] Build a sidebar and accessible mobile navigation for overview, 1:N baseline, A, B, C, evaluation and reports.
-- [ ] Build the blue/teal dark visual system, responsive grids, loading/error/empty states, keyboard focus states and print layout.
-- [ ] Draw an original non-identifying animated wireframe face on Canvas; respect reduced motion and disconnect rendering when hidden.
-- [ ] Wire all controls to the local JSON API, show decision provenance, preserve user selections and disable duplicate actions while pending.
-- [ ] Embed only the existing synthetic evaluation snapshot for `file://` preview, clearly mark it offline, and export only sanitized report content.
-- [ ] After debugging permission, inspect desktop/mobile layouts and verify the full interaction sequence in a browser.
+- [x] Build a sidebar and accessible mobile navigation for overview, 1:N baseline, A, B, C, evaluation and reports.
+- [x] Build the blue/teal dark visual system, responsive grids, loading/error/empty states, keyboard focus states and print layout.
+- [x] Draw an original non-identifying animated wireframe face on Canvas; respect reduced motion and disconnect rendering when hidden.
+- [x] Wire all controls to the local JSON API, show decision provenance, preserve user selections and disable duplicate actions while pending.
+- [x] Embed only the existing synthetic evaluation snapshot for `file://` preview, clearly mark it offline, and export only sanitized report content.
+- [x] After user approval, inspect desktop/mobile layouts and verify the full interaction sequence in a browser.
 
 ### Task 4: Verification and handoff
 
 **Files:** Update `HTML/README.md` only if actual launch/verification details differ.
 
-- [ ] Before debugging permission, inspect only file contents and paths; do not execute Python or JavaScript.
-- [ ] After debugging permission, run `python -B -m unittest discover -s HTML/tests -v` from the project root using the configured interpreter.
-- [ ] After debugging permission, start `HTML/server.py --no-browser`, verify real browser navigation, state changes, errors, report download, and stop the temporary server.
-- [ ] Confirm no algorithm or existing result file was modified; identify whether the current CKKS call is real or simulated from actual output.
-- [ ] Report exact launch instructions and distinguish verified behavior from any remaining limitations.
+- [x] Before debugging permission, inspect only file contents and paths; do not execute Python or JavaScript.
+- [x] After user approval, run `python -B -m unittest discover -s HTML/tests -v` from the project root using the configured interpreter.
+- [x] After user approval, start `HTML/server.py --no-browser`, verify real browser navigation, state changes, errors, report download, and stop the temporary server.
+- [x] Confirm no algorithm or existing result file was modified (git diff empty for `faceid/`, `results/`, `data/`, `app.py`, `main.py`); current CCKS calls are explicitly labelled from actual returned backend status.
+- [x] Report exact launch instructions and distinguish verified behavior from remaining limitations in the final response.

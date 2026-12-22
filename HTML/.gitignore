@@ -1,0 +1,3 @@
+# Private local biometric embeddings and runtime files (never commit)
+.local/
+__pycache__/
