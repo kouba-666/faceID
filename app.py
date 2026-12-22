@@ -30,8 +30,9 @@ from faceid.member_c import get_matcher
 
 st.set_page_config(
     page_title="EXP5 · T1 人脸门禁合规演示台",
-    page_icon="🛡️",
     layout="wide",
+    page_icon="🛡️",
+
 )
 
 st.markdown(
