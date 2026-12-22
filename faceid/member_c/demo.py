@@ -4,8 +4,11 @@
     python -m faceid.member_c
     python -m faceid.member_c --json
     python -m faceid.member_c --output faceid/member_c/evidence/demo_results.json
+    python -m faceid.member_c --lfw --output faceid/member_c/evidence/demo_results_lfw.json
 
 说明：默认使用仓库现有的合成 embedding 做工程验证，结果不能当作正式实验结论。
+加 ``--lfw`` 切换到成员 A 已接入的真实 LFW 数据（同一划分、同一 ArcFace 特征），
+阈值在验证集上选定后冻结用于测试集，证据请另存为 ``*_lfw.json``，不要覆盖合成版。
 """
 
 from __future__ import annotations
@@ -20,7 +23,7 @@ from typing import Any
 import numpy as np
 
 from ..config import DEMO_SEED, DEFAULT_THRESHOLD, EMBEDDING_DIM
-from ..demo_data import build_demo_dataset
+from ..demo_data import DemoDataset, build_demo_dataset
 from ..similarity import cosine_similarity
 from . import get_matcher
 from .encrypted_match import (
@@ -29,12 +32,35 @@ from .encrypted_match import (
     DEFAULT_POLY_MODULUS_DEGREE,
     SCORE_ERROR_TOLERANCE,
 )
+from .real_data import (
+    claimed_intruder_ids,
+    dataset_summary,
+    encrypted_scores,
+    load_lfw_datasets,
+    pick_genuine_probe,
+    plaintext_scores,
+    top1_genuine_scores,
+)
 
+# 与数据无关的实现正确性检查；这些必须全部通过，否则说明 C 的实现或环境有问题。
+SECURITY_CHECK_KEYS = (
+    "real_ckks_backend",
+    "client_has_secret_key",
+    "server_has_no_secret_key",
+    "server_cannot_decrypt_score",
+    "client_can_decrypt_score",
+    "server_holds_no_plaintext",
+    "ciphertext_larger_than_plaintext",
+    "decisions_match_plaintext",
+    "score_error_within_tolerance",
+)
 
-def _claimed_intruder_ids(identity_ids: tuple[str, ...], n: int) -> list[str]:
-    if not identity_ids:
-        raise ValueError("identity_ids 不能为空")
-    return [identity_ids[i % len(identity_ids)] for i in range(n)]
+# 取决于数据与阈值的结果性检查。合成数据下恒为真，真实数据下可能出现
+# 真人被拒或冒名被放行——那是数据与阈值的性质，不是 C 的实现缺陷。
+ACCURACY_OUTCOME_KEYS = (
+    "genuine_query_accepted",
+    "impostor_query_denied",
+)
 
 
 def _summary_stats(values: list[float]) -> dict[str, float]:
@@ -108,19 +134,24 @@ def run_demo_audit(
     seed: int = DEMO_SEED,
     threshold: float = DEFAULT_THRESHOLD,
     repeats: int = 100,
+    dataset: DemoDataset | None = None,
+    dataset_meta: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """运行成员 C 的一整套可复现演示，并返回 JSON 可序列化字典。"""
-    ds = build_demo_dataset(seed=seed)
+    """运行成员 C 的一整套可复现演示，并返回 JSON 可序列化字典。
+
+    ``dataset`` 给定时使用外部数据集（真实 LFW），否则使用合成演示数据。
+    ``dataset_meta`` 覆盖 metadata 里的数据来源描述。
+    """
+    ds = dataset if dataset is not None else build_demo_dataset(seed=seed)
     matcher = get_matcher()
     secure = bool(matcher.is_secure)
 
     identity_ids = ds.identity_ids
-    uid = identity_ids[0]
-    genuine_probe = next(
-        p for p in ds.probes if p.user_id == uid and p.condition == "normal"
-    )
+    uid, genuine_probe = pick_genuine_probe(ds)
     intruder_probe = ds.intruder_probes[0]
-    claimed_intruder = _claimed_intruder_ids(identity_ids, len(ds.intruder_probes))[0]
+    claimed_intruder = claimed_intruder_ids(identity_ids, len(ds.intruder_probes))[0]
+    # 维度取实际值：真实数据的特征维度由特征提取器决定，不一定是配置里的常量
+    embedding_dim = int(np.asarray(ds.gallery[uid]).size)
 
     # --- 场景 1：真人样本 ---
     genuine_artifact = matcher.compare(ds.gallery[uid], genuine_probe.embedding)
@@ -158,7 +189,7 @@ def run_demo_audit(
             decisions_match_plaintext = False
 
     for claimed_uid, probe in zip(
-        _claimed_intruder_ids(identity_ids, len(ds.intruder_probes)), ds.intruder_probes
+        claimed_intruder_ids(identity_ids, len(ds.intruder_probes)), ds.intruder_probes
     ):
         ref = ds.gallery[claimed_uid]
         artifact = matcher.compare(ref, probe.embedding)
@@ -215,7 +246,7 @@ def run_demo_audit(
         )
         server_stored = server.register_template(uid, template_ct)
         # 白盒审计：逐属性确认服务端对象自身不含任何明文特征
-        audit = server.audit_no_plaintext(embedding_dim=EMBEDDING_DIM)
+        audit = server.audit_no_plaintext(embedding_dim=embedding_dim)
 
         boundary = {
             "client_has_secret_key": bool(client.has_secret_key),
@@ -291,7 +322,7 @@ def run_demo_audit(
             "warning": "合成演示结果仅用于验证成员 C 的实现与流程，不能作为正式实验结论；正式数据待成员 A 接入公开人脸数据与模型后重跑。",
             "seed": seed,
             "threshold": threshold,
-            "embedding_dim": EMBEDDING_DIM,
+            "embedding_dim": embedding_dim,
             "python_version": platform.python_version(),
             "platform": platform.platform(),
             "backend": matcher.name,
@@ -352,7 +383,165 @@ def run_demo_audit(
         },
         "performance_steady_state": performance,
     }
+
+    # --- 把自检拆成「实现正确性」与「数据结果」两类 ---
+    # checks 保持原有 11 项不变（下游 HTML/报告页按这个结构读取），
+    # 但退出码只看实现正确性：真实数据下真人被拒、冒名被放行是数据与阈值的
+    # 性质，不应该让整份自检显示成 FAIL。
+    result["security_checks"] = {k: bool(checks[k]) for k in SECURITY_CHECK_KEYS if k in checks}
+    result["security_all_passed"] = bool(all(result["security_checks"].values()))
+    result["accuracy_outcomes"] = {
+        k: bool(checks[k]) for k in ACCURACY_OUTCOME_KEYS if k in checks
+    }
+    result["accuracy_outcomes_all_passed"] = bool(all(result["accuracy_outcomes"].values()))
+    result["check_scope_note"] = (
+        "security_checks 与数据无关，必须全部通过；accuracy_outcomes 取决于数据与阈值，"
+        "合成数据下恒为真，真实数据下如实记录 FAR/FRR 对应的单样本结果。"
+    )
+
+    if dataset_meta:
+        result["metadata"].update(dataset_meta)
+    result["metadata"]["dataset_summary"] = dataset_summary(ds)
     return result
+
+
+def run_real_data_audit(
+    lfw_root: Path | str | None = None,
+    seed: int = DEMO_SEED,
+    embedder_kind: str = "arcface",
+    repeats: int = 100,
+    target_far: float | None = None,
+) -> dict[str, Any]:
+    """在成员 A 的真实 LFW 数据上跑成员 C 的整套演示与自检。
+
+    流程与成员 A 的 ``run_full_evaluation`` 一致：**验证集选阈值 → 冻结 → 测试集算指标**。
+    阈值用 C 自己的密态解密分数在验证集上选，冒名按 1:1 口径。
+    """
+    from ..member_a.evaluation_a import select_threshold
+
+    lfw = load_lfw_datasets(lfw_root=lfw_root, seed=seed, embedder_kind=embedder_kind)
+
+    probe_matcher = get_matcher()
+    if not probe_matcher.is_secure:
+        raise RuntimeError("真实数据评测需要真实 CKKS 后端，模拟器结果不能作为隐私证据")
+
+    val_scores = encrypted_scores(probe_matcher, lfw["val_ds"])
+    selection = select_threshold(
+        val_scores["genuine"], val_scores["impostor"], target_far
+    )
+    frozen_threshold = float(selection["threshold"])
+
+    dataset_meta = {
+        "dataset": f"LFW-deepfunneled + {lfw['embedder_name']}",
+        "is_synthetic": False,
+        "warning": (
+            "真实公开数据（LFW）实测结果。阈值在验证集上选定后冻结用于测试集；"
+            "冒名得分按 1:1 口径计算。FAR/FRR 为真实精度，不是合成数据的 0。"
+        ),
+        "data_root": lfw["root"],
+        "embedder": {
+            "kind": lfw["embedder_kind"],
+            "name": lfw["embedder_name"],
+            "output_dim": lfw["embedder_output_dim"],
+        },
+        "split": lfw["split"],
+        "total_identities_with_2plus": lfw["total_identities_with_2plus"],
+        "threshold_selection": {
+            "note": "阈值只在验证集上选定，选定后冻结再用于测试集",
+            "criterion": selection["criterion"],
+            "target_far": target_far,
+            "selected_threshold": frozen_threshold,
+            "val_far": selection["val_far"],
+            "val_frr": selection["val_frr"],
+            "val_balanced_accuracy": selection["val_balanced_accuracy"],
+            "val_auc": selection["val_auc"],
+            "val_n_genuine": len(val_scores["genuine"]),
+            "val_n_impostor": len(val_scores["impostor"]),
+            "score_source": "成员 C 的密态解密分数（1:1 冒名口径）",
+        },
+    }
+
+    result = run_demo_audit(
+        seed=seed,
+        threshold=frozen_threshold,
+        repeats=repeats,
+        dataset=lfw["test_ds"],
+        dataset_meta=dataset_meta,
+    )
+    result["validation_set_summary"] = dataset_summary(lfw["val_ds"])
+    result["caliber_comparison"] = _caliber_comparison(lfw, target_far)
+    return result
+
+
+def _caliber_comparison(lfw: dict[str, Any], target_far: float | None) -> dict[str, Any]:
+    """两种真人分数口径的对照：为什么 C 的阈值与 A 报告里的原方案阈值不同。
+
+    成员 A 的「原方案（明文）」真人分数取 1:N 检索的 top-1（对全部注册模板取最大），
+    而 C 是 1:1 核验（只与声称身份的密文模板比一次）。两者不可直接比较，
+    这里把两种口径各自的验证集选阈值结果与测试集指标都列出来，避免读者误以为
+    C 的 FAR 更高是实现问题。
+    """
+    from ..member_a.evaluation_a import select_threshold
+    from ..metrics import auc_score, binary_rates
+
+    val_ds: DemoDataset = lfw["val_ds"]
+    test_ds: DemoDataset = lfw["test_ds"]
+
+    val_1to1 = plaintext_scores(val_ds)
+    val_top1 = top1_genuine_scores(val_ds)
+    test_1to1 = plaintext_scores(test_ds)
+    test_top1 = top1_genuine_scores(test_ds)
+
+    def _one(genuine_val: list[float], genuine_test: list[float]) -> dict[str, Any]:
+        sel = select_threshold(genuine_val, val_1to1["impostor"], target_far)
+        thr = float(sel["threshold"])
+        rates = binary_rates(
+            np.asarray(genuine_test, dtype=float),
+            np.asarray(test_1to1["impostor"], dtype=float),
+            thr,
+        )
+        return {
+            "threshold": thr,
+            "criterion": sel["criterion"],
+            "val_far": sel["val_far"],
+            "val_frr": sel["val_frr"],
+            "test_far": rates["far"],
+            "test_frr": rates["frr"],
+            "test_auc": auc_score(genuine_test, test_1to1["impostor"]),
+        }
+
+    c_caliber = _one(val_1to1["genuine"], test_1to1["genuine"])
+    a_caliber = _one(val_top1, test_top1)
+
+    return {
+        "note": (
+            "C 是 1:1 核验（只与声称身份的密文模板比一次），成员 A 报告里的「原方案」"
+            "真人分数取 1:N 检索的 top-1（对全部注册模板取最大值）。1:N 取最大会系统性"
+            "抬高真人分数，因此选出更高的阈值、得到更低的 FAR。两者是口径差异，不是实现差异；"
+            "本文件的 FAR/FRR 一律按 1:1 口径。"
+        ),
+        "c_1to1_genuine": c_caliber,
+        "a_baseline_1toN_top1_genuine": a_caliber,
+        "genuine_score_shift_on_val": {
+            "mean_1to1": float(np.mean(val_1to1["genuine"])),
+            "mean_top1": float(np.mean(val_top1)),
+            "mean_shift": float(np.mean(val_top1) - np.mean(val_1to1["genuine"])),
+            "min_1to1": float(np.min(val_1to1["genuine"])),
+            "min_top1": float(np.min(val_top1)),
+            "n_probes_where_top1_is_higher": int(
+                np.sum(
+                    np.asarray(val_top1, dtype=float)
+                    > np.asarray(val_1to1["genuine"], dtype=float) + 1e-12
+                )
+            ),
+            "n_probes": len(val_top1),
+        },
+        "implication": (
+            "真人 1:1 分数的最小值远低于 1:N top-1 的最小值，说明「本人刷脸」在 1:1 口径下"
+            "确实存在被拒风险；1:N 检索取最大值会掩盖这一点。这正是方案 B 把流程约束为"
+            "1:1 声明式核验的价值所在。"
+        ),
+    }
 
 
 def _print_human_summary(result: dict[str, Any]) -> None:
@@ -364,8 +553,16 @@ def _print_human_summary(result: dict[str, Any]) -> None:
         else f"{meta['backend']}（非加密模拟器，不能作为隐私证据）"
     )
     print(f"后端：{backend_text} ｜ TenSEAL {meta.get('tenseal_version') or '未安装'} ｜ Python {meta['python_version']}")
-    print(f"数据：{meta['dataset']}（合成演示，仅验证流程与代码）")
-    print(f"统一阈值：{meta['threshold']:.2f} ｜ 特征维度：{meta['embedding_dim']}")
+    data_note = "合成演示，仅验证流程与代码" if meta["is_synthetic"] else "真实公开数据实测"
+    print(f"数据：{meta['dataset']}（{data_note}）")
+    print(f"统一阈值：{meta['threshold']:.4f} ｜ 特征维度：{meta['embedding_dim']}")
+    selection = meta.get("threshold_selection")
+    if selection:
+        print(
+            f"阈值来源：验证集选定后冻结（准则 {selection['criterion']}；"
+            f"val FAR {selection['val_far']:.3f} / val FRR {selection['val_frr']:.3f} / "
+            f"val AUC {selection['val_auc']:.3f}）"
+        )
     print()
 
     gen = result["scenario_results"]["genuine_query"]
@@ -397,6 +594,14 @@ def _print_human_summary(result: dict[str, Any]) -> None:
     }
     for key, value in result["checks"].items():
         print(f"  [{'PASS' if value else 'FAIL'}] {labels.get(key, key)}")
+    security_ok = result.get("security_all_passed", result["all_passed"])
+    accuracy_ok = result.get("accuracy_outcomes_all_passed", True)
+    print(f"  → 实现正确性自检：{'全部通过' if security_ok else '存在失败项'}")
+    if not accuracy_ok:
+        print(
+            "  → 数据结果项未全部通过（真人放行 / 冒名拒绝）：这是真实数据与阈值的性质，"
+            "不是实现缺陷，详见下方 FAR/FRR"
+        )
     boundary = result["key_boundary_audit"]
     if boundary.get("public_context_bytes"):
         print(
@@ -453,17 +658,20 @@ def _print_human_summary(result: dict[str, Any]) -> None:
     print()
 
     agg = result["aggregate_metrics"]
-    print("[4] 全部探针汇总（合成数据）：")
+    print(f"[4] 全部探针汇总（{'合成数据' if meta['is_synthetic'] else '真实 LFW 测试集'}）：")
     print(
         f"  success={agg['task_success_rate']:.3f} FAR={agg['far']:.3f} FRR={agg['frr']:.3f} "
         f"max_score_error={agg['max_score_error_vs_plaintext']:.2e}"
+    )
+    print(
+        f"  探针数：真人 {agg['n_genuine_probes']} / 冒名 {agg['n_intruder_probes']}"
     )
     print(
         f"  平均加密 {agg['mean_encrypt_ms']:.2f} ms ｜ 平均服务端 {agg['mean_server_ms']:.2f} ms ｜ "
         f"平均解密 {agg['mean_decrypt_ms']:.2f} ms ｜ 平均端到端 {agg['mean_total_ms']:.2f} ms ｜ "
         f"模板密文 {agg['template_ciphertext_bytes']} B"
     )
-    print(f"  总体检查：{'全部通过' if result['all_passed'] else '存在失败项'}")
+    print(f"  总体检查：{'全部通过' if result['all_passed'] else '存在未通过项（见上）'}")
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -476,6 +684,24 @@ def build_parser() -> argparse.ArgumentParser:
         default=100,
         help="稳态性能基准重复次数（默认 100，使 p95/p99 有足够样本支撑）",
     )
+    parser.add_argument(
+        "--lfw",
+        action="store_true",
+        help="改用成员 A 已接入的真实 LFW 数据（验证集选阈值 → 冻结 → 测试集）",
+    )
+    parser.add_argument("--lfw-root", type=Path, default=None, help="可选：LFW 数据根目录")
+    parser.add_argument(
+        "--embedder",
+        choices=("arcface", "pca"),
+        default="arcface",
+        help="真实数据使用的特征提取器（默认 arcface，与成员 A 报告一致）",
+    )
+    parser.add_argument(
+        "--target-far",
+        type=float,
+        default=None,
+        help="验证集选阈值时的目标 FAR 上限；不给则按平衡准确率最高选",
+    )
     return parser
 
 
@@ -483,7 +709,15 @@ def main(argv: list[str] | None = None) -> int:
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
     args = build_parser().parse_args(argv)
-    result = run_demo_audit(repeats=args.repeats)
+    if args.lfw:
+        result = run_real_data_audit(
+            lfw_root=args.lfw_root,
+            embedder_kind=args.embedder,
+            repeats=args.repeats,
+            target_far=args.target_far,
+        )
+    else:
+        result = run_demo_audit(repeats=args.repeats)
     if args.output is not None:
         args.output.parent.mkdir(parents=True, exist_ok=True)
         args.output.write_text(
@@ -496,7 +730,8 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps(result, ensure_ascii=False, indent=2))
     else:
         _print_human_summary(result)
-    return 0 if result["all_passed"] else 1
+    # 退出码只看实现正确性：真实数据下 FAR/FRR 非 0 不代表 C 的实现有问题
+    return 0 if result.get("security_all_passed", result["all_passed"]) else 1
 
 
 if __name__ == "__main__":

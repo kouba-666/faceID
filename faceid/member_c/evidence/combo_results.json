@@ -5,17 +5,30 @@
     "is_synthetic": true,
     "warning": "合成数据仅用于验证组合流程与边界，不能当作正式实验结论。",
     "threshold": 0.68,
+    "baseline_threshold": 0.68,
+    "a_threshold": 0.68,
     "embedding_dim": 512,
     "template_dim": 256,
     "n_identities": 6,
     "n_genuine_probes": 24,
     "n_intruder_probes": 4,
-    "backend": "TenSEAL-CKKS"
+    "backend": "TenSEAL-CKKS",
+    "dataset_summary": {
+      "n_identities": 6,
+      "n_genuine_probes": 24,
+      "n_intruder_probes": 4,
+      "embedding_dim": 512,
+      "conditions": [
+        "low_quality",
+        "normal"
+      ]
+    }
   },
   "schemes": {
     "baseline_plaintext_512": {
       "n_genuine": 24,
       "n_impostor": 4,
+      "threshold": 0.68,
       "far": 0.0,
       "frr": 0.0,
       "genuine_mean": 0.8291828510745733,
@@ -26,6 +39,7 @@
     "scheme_a_cancelable_256": {
       "n_genuine": 24,
       "n_impostor": 4,
+      "threshold": 0.68,
       "far": 0.0,
       "frr": 0.08333333333333333,
       "genuine_mean": 0.8295106236043606,
@@ -36,12 +50,13 @@
     "combo_a_plus_c_256_encrypted": {
       "n_genuine": 24,
       "n_impostor": 4,
+      "threshold": 0.68,
       "far": 0.0,
       "frr": 0.08333333333333333,
-      "genuine_mean": 0.8295092839668364,
-      "genuine_min": 0.6533493179698884,
-      "impostor_mean": 0.0132625040699772,
-      "impostor_max": 0.04197528504085441
+      "genuine_mean": 0.8295132774343582,
+      "genuine_min": 0.6533533948188304,
+      "impostor_mean": 0.01326633558323637,
+      "impostor_max": 0.04197913891155079
     }
   },
   "accuracy_attribution": {
@@ -54,13 +69,13 @@
   "ciphertext_size_vs_dimension": {
     "plaintext_512_bytes": 4096,
     "plaintext_256_bytes": 2048,
-    "ciphertext_512_bytes": 331153,
-    "ciphertext_256_bytes": 331470,
-    "difference_bytes": 317,
+    "ciphertext_512_bytes": 331591,
+    "ciphertext_256_bytes": 331652,
+    "difference_bytes": 61,
     "conclusion": "256 维与 512 维的密文体积几乎相同（差异仅数百字节，属序列化长度字段波动），因为 CKKS 密文体积由 poly_modulus_degree 与模数链决定、与向量维度无关。这意味着方案 A 的模板压缩无法降低密态存储成本——A+C 组合的存储开销由 C 的CKKS 参数主导。"
   },
   "encrypted_vs_plaintext": {
-    "max_score_error_vs_plaintext": 1.4894761706241155e-06,
+    "max_score_error_vs_plaintext": 2.8806010013981975e-06,
     "tolerance": 0.0001,
     "decisions_match_plaintext": true,
     "template_encrypt_count": 6,
@@ -72,43 +87,43 @@
     "repeat_runs": 100,
     "server_encrypted_dot_ms": {
       "n": 100,
-      "mean": 10.383630000001176,
-      "median": 10.255199999960496,
-      "p95": 11.09001500014983,
-      "p99": 13.956742999907874,
-      "min": 9.482000000161861,
-      "max": 14.09960000000865
+      "mean": 9.23097400000188,
+      "median": 9.21204999940528,
+      "p95": 9.646834998602571,
+      "p99": 9.79874899945571,
+      "min": 8.660799998324364,
+      "max": 9.892700001728372
     },
     "end_to_end_ms": {
       "n": 100,
-      "mean": 14.771970000001602,
-      "median": 14.63594999995621,
-      "p95": 15.801444999965492,
-      "p99": 19.58047499983877,
-      "min": 13.283500000170534,
-      "max": 19.60770000005141
+      "mean": 13.37694999998348,
+      "median": 13.338300000214076,
+      "p95": 13.905999998678453,
+      "p99": 14.09574100138343,
+      "min": 12.400000001434819,
+      "max": 14.109700001426972
     },
     "query_encrypt_ms": {
       "n": 100,
-      "mean": 3.494137000016053,
-      "median": 3.450499999985368,
-      "p95": 3.9451249999956413,
-      "p99": 4.734734000192021,
-      "min": 3.0056999999032996,
-      "max": 4.9658000000363245
+      "mean": 3.304725999932998,
+      "median": 3.291450000688201,
+      "p95": 3.5829000000376254,
+      "p99": 3.7331880004057902,
+      "min": 2.8352000008453615,
+      "max": 3.9300000007642666
     },
     "client_decrypt_ms": {
       "n": 100,
-      "mean": 0.8913039999993089,
-      "median": 0.8822499999041611,
-      "p95": 0.9651899999539637,
-      "p99": 1.0999100001663464,
-      "min": 0.7373000000825414,
-      "max": 1.1207000000013068
+      "mean": 0.8395940001173585,
+      "median": 0.8323500005644746,
+      "p95": 0.9323900012532249,
+      "p99": 0.9717829997862287,
+      "min": 0.7103999996616039,
+      "max": 1.069100000677281
     }
   },
   "revocation": {
-    "score_before_revocation": 0.9482073233637316,
+    "score_before_revocation": 0.9482112341941168,
     "a_verify_status_after_revocation": "revoked",
     "ciphertext_still_on_server_after_revocation": true,
     "leaked_ciphertext_decrypts_to_dim": 256,

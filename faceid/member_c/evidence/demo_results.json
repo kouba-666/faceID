@@ -23,6 +23,16 @@
         60
       ],
       "global_scale_bits": 40
+    },
+    "dataset_summary": {
+      "n_identities": 6,
+      "n_genuine_probes": 24,
+      "n_intruder_probes": 4,
+      "embedding_dim": 512,
+      "conditions": [
+        "low_quality",
+        "normal"
+      ]
     }
   },
   "scenario_results": {
@@ -31,18 +41,18 @@
       "sample_id": "S01-normal-1",
       "condition": "normal",
       "plaintext_score": 0.9426437040369474,
-      "ciphertext_score": 0.9426436779790482,
-      "abs_score_error": 2.6057899171760823e-08,
+      "ciphertext_score": 0.9426442070369186,
+      "abs_score_error": 5.029999712302669e-07,
       "threshold": 0.68,
       "decision": "accept",
-      "server_ms": 10.746700000026976,
-      "total_ms": 14.989300000024741,
-      "encrypt_ms": 3.302099999928032,
-      "decrypt_ms": 0.9336999999050022,
-      "template_ciphertext_bytes": 331676,
-      "query_ciphertext_bytes": 331592,
-      "score_ciphertext_bytes": 235079,
-      "ciphertext_preview_hex": "0a028004128b9f145ea11004030200008b0f05000000000028b52ffda0610006",
+      "server_ms": 10.964400000375463,
+      "total_ms": 15.437999998539453,
+      "encrypt_ms": 3.5693000008905074,
+      "decrypt_ms": 0.8983999996416969,
+      "template_ciphertext_bytes": 331250,
+      "query_ciphertext_bytes": 331616,
+      "score_ciphertext_bytes": 235072,
+      "ciphertext_preview_hex": "0a02800412e19b145ea1100403020000e10d05000000000028b52ffda0610006",
       "backend": "TenSEAL-CKKS",
       "is_secure": true,
       "note": "真实 CKKS 密文比对；模板密文注册一次后复用，服务端上下文不含私钥，只做密文内积并返回密文分数。"
@@ -51,12 +61,12 @@
       "claimed_user_id": "S01",
       "sample_id": "X01-intruder-1",
       "plaintext_score": 0.038980918117884275,
-      "ciphertext_score": 0.03898044140821637,
-      "abs_score_error": 4.7670966790702707e-07,
+      "ciphertext_score": 0.0389812675556664,
+      "abs_score_error": 3.4943778212670473e-07,
       "threshold": 0.68,
       "decision": "reject",
-      "server_ms": 10.188400000060938,
-      "total_ms": 14.460500000041066
+      "server_ms": 9.708100000352715,
+      "total_ms": 13.861699999324628
     }
   },
   "key_boundary_audit": {
@@ -64,9 +74,9 @@
     "server_has_secret_key": false,
     "server_can_decrypt_score": false,
     "server_stored_template_count": 7,
-    "public_context_bytes": 35289370,
-    "ciphertext_vs_plaintext_size_ratio": 80.83349609375,
-    "server_template_ciphertext_bytes": 331094,
+    "public_context_bytes": 35290328,
+    "ciphertext_vs_plaintext_size_ratio": 80.918701171875,
+    "server_template_ciphertext_bytes": 331443,
     "whitebox_audit": {
       "audited_object": "CKKSServer",
       "attributes": [
@@ -84,7 +94,7 @@
         {
           "name": "context_bytes",
           "type": "int",
-          "value": 35289370
+          "value": 35290328
         },
         {
           "name": "templates",
@@ -120,60 +130,78 @@
     "task_success_rate": 1.0,
     "far": 0.0,
     "frr": 0.0,
-    "max_score_error_vs_plaintext": 5.177462862760579e-07,
-    "mean_score_error_vs_plaintext": 2.714828843944634e-07,
-    "mean_server_ms": 10.189678571423753,
-    "mean_total_ms": 14.477314285703155,
-    "mean_encrypt_ms": 3.3595642856961865,
-    "mean_decrypt_ms": 0.9248000000070533,
-    "template_ciphertext_bytes": 331508
+    "max_score_error_vs_plaintext": 7.529725736254989e-07,
+    "mean_score_error_vs_plaintext": 5.356991230182023e-07,
+    "mean_server_ms": 9.901064285973657,
+    "mean_total_ms": 13.974067857036841,
+    "mean_encrypt_ms": 3.185628571437909,
+    "mean_decrypt_ms": 0.8854035714388634,
+    "template_ciphertext_bytes": 331141
   },
   "performance_steady_state": {
     "measurement": "稳态单次查询：模板密文已注册，统计查询加密→服务端密态内积→终端解密",
     "repeat_runs": 100,
     "query_encrypt_ms": {
       "n": 100,
-      "mean": 3.388781000005565,
-      "median": 3.3369000000220694,
-      "p95": 3.889380000100573,
-      "p99": 4.864883000022929,
-      "min": 2.9484000001502864,
-      "max": 5.090899999913745
+      "mean": 3.2865739998851495,
+      "median": 3.260450000198034,
+      "p95": 3.620454999145295,
+      "p99": 3.822393999616908,
+      "min": 2.808799999911571,
+      "max": 4.039600000396604
     },
     "server_encrypted_dot_ms": {
       "n": 100,
-      "mean": 10.493129999986195,
-      "median": 10.275750000005246,
-      "p95": 11.49102999994511,
-      "p99": 13.674211000031852,
-      "min": 9.953099999847836,
-      "max": 14.774200000147175
+      "mean": 9.96317999999519,
+      "median": 9.934849999808648,
+      "p95": 10.476104999997915,
+      "p99": 10.701499999086082,
+      "min": 9.475400000155787,
+      "max": 10.80050000018673
     },
     "client_decrypt_ms": {
       "n": 100,
-      "mean": 0.8993299999997362,
-      "median": 0.8745499999349704,
-      "p95": 1.041580000162412,
-      "p99": 1.2071369999443962,
-      "min": 0.8096999999906984,
-      "max": 1.2306000000990025
+      "mean": 0.867599999965023,
+      "median": 0.8517500000380096,
+      "p95": 1.0091949989146087,
+      "p99": 1.1837980001837423,
+      "min": 0.7121999988157768,
+      "max": 1.193500000226777
     },
     "end_to_end_ms": {
       "n": 100,
-      "mean": 14.78458200000432,
-      "median": 14.543399999979556,
-      "p95": 16.036015000054245,
-      "p99": 19.03721900001302,
-      "min": 13.892300000179603,
-      "max": 20.791400000007343
+      "mean": 14.119431999915832,
+      "median": 14.123750000180735,
+      "p95": 14.64070499941954,
+      "p99": 15.02854300068066,
+      "min": 13.493800001015188,
+      "max": 15.567399999781628
     },
-    "template_ciphertext_bytes": 331608,
-    "query_ciphertext_bytes": 331094,
-    "score_ciphertext_bytes": 235047,
-    "client_public_context_bytes": 35289370,
-    "decrypted_score_of_bench_query": 0.9426434654931183,
+    "template_ciphertext_bytes": 331281,
+    "query_ciphertext_bytes": 331392,
+    "score_ciphertext_bytes": 235129,
+    "client_public_context_bytes": 35290328,
+    "decrypted_score_of_bench_query": 0.9426442329474789,
     "template_encrypt_count": 1,
     "verify_count": 101,
     "count_scope": "本稳态基准内的增量（1 次注册 + 1 次预热 + repeats 次核验）"
-  }
+  },
+  "security_checks": {
+    "real_ckks_backend": true,
+    "client_has_secret_key": true,
+    "server_has_no_secret_key": true,
+    "server_cannot_decrypt_score": true,
+    "client_can_decrypt_score": true,
+    "server_holds_no_plaintext": true,
+    "ciphertext_larger_than_plaintext": true,
+    "decisions_match_plaintext": true,
+    "score_error_within_tolerance": true
+  },
+  "security_all_passed": true,
+  "accuracy_outcomes": {
+    "genuine_query_accepted": true,
+    "impostor_query_denied": true
+  },
+  "accuracy_outcomes_all_passed": true,
+  "check_scope_note": "security_checks 与数据无关，必须全部通过；accuracy_outcomes 取决于数据与阈值，合成数据下恒为真，真实数据下如实记录 FAR/FRR 对应的单样本结果。"
 }
