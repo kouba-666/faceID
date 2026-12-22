@@ -31,18 +31,18 @@
       "sample_id": "S01-normal-1",
       "condition": "normal",
       "plaintext_score": 0.9426437040369474,
-      "ciphertext_score": 0.9426433603665744,
-      "abs_score_error": 3.4367037304861014e-07,
+      "ciphertext_score": 0.9426436779790482,
+      "abs_score_error": 2.6057899171760823e-08,
       "threshold": 0.68,
       "decision": "accept",
-      "server_ms": 10.501099997782148,
-      "total_ms": 15.011700001196004,
-      "encrypt_ms": 3.6050000016984995,
-      "decrypt_ms": 0.8994999989226926,
-      "template_ciphertext_bytes": 330234,
-      "query_ciphertext_bytes": 331433,
-      "score_ciphertext_bytes": 235084,
-      "ciphertext_preview_hex": "0a02800412e993145ea1100403020000e90905000000000028b52ffda0610006",
+      "server_ms": 10.746700000026976,
+      "total_ms": 14.989300000024741,
+      "encrypt_ms": 3.302099999928032,
+      "decrypt_ms": 0.9336999999050022,
+      "template_ciphertext_bytes": 331676,
+      "query_ciphertext_bytes": 331592,
+      "score_ciphertext_bytes": 235079,
+      "ciphertext_preview_hex": "0a028004128b9f145ea11004030200008b0f05000000000028b52ffda0610006",
       "backend": "TenSEAL-CKKS",
       "is_secure": true,
       "note": "真实 CKKS 密文比对；模板密文注册一次后复用，服务端上下文不含私钥，只做密文内积并返回密文分数。"
@@ -51,12 +51,12 @@
       "claimed_user_id": "S01",
       "sample_id": "X01-intruder-1",
       "plaintext_score": 0.038980918117884275,
-      "ciphertext_score": 0.038980853991880164,
-      "abs_score_error": 6.41260041109315e-08,
+      "ciphertext_score": 0.03898044140821637,
+      "abs_score_error": 4.7670966790702707e-07,
       "threshold": 0.68,
       "decision": "reject",
-      "server_ms": 10.186799998336937,
-      "total_ms": 14.35000000128639
+      "server_ms": 10.188400000060938,
+      "total_ms": 14.460500000041066
     }
   },
   "key_boundary_audit": {
@@ -64,9 +64,9 @@
     "server_has_secret_key": false,
     "server_can_decrypt_score": false,
     "server_stored_template_count": 7,
-    "public_context_bytes": 35288386,
-    "ciphertext_vs_plaintext_size_ratio": 80.81591796875,
-    "server_template_ciphertext_bytes": 331022,
+    "public_context_bytes": 35289370,
+    "ciphertext_vs_plaintext_size_ratio": 80.83349609375,
+    "server_template_ciphertext_bytes": 331094,
     "whitebox_audit": {
       "audited_object": "CKKSServer",
       "attributes": [
@@ -84,7 +84,7 @@
         {
           "name": "context_bytes",
           "type": "int",
-          "value": 35288386
+          "value": 35289370
         },
         {
           "name": "templates",
@@ -120,58 +120,58 @@
     "task_success_rate": 1.0,
     "far": 0.0,
     "frr": 0.0,
-    "max_score_error_vs_plaintext": 3.2178054842901815e-07,
-    "mean_score_error_vs_plaintext": 1.0332811141092835e-07,
-    "mean_server_ms": 10.002392856871925,
-    "mean_total_ms": 14.124839285484216,
-    "mean_encrypt_ms": 3.2361178573410143,
-    "mean_decrypt_ms": 0.8840750003530827,
-    "template_ciphertext_bytes": 330919
+    "max_score_error_vs_plaintext": 5.177462862760579e-07,
+    "mean_score_error_vs_plaintext": 2.714828843944634e-07,
+    "mean_server_ms": 10.189678571423753,
+    "mean_total_ms": 14.477314285703155,
+    "mean_encrypt_ms": 3.3595642856961865,
+    "mean_decrypt_ms": 0.9248000000070533,
+    "template_ciphertext_bytes": 331508
   },
   "performance_steady_state": {
     "measurement": "稳态单次查询：模板密文已注册，统计查询加密→服务端密态内积→终端解密",
     "repeat_runs": 100,
     "query_encrypt_ms": {
       "n": 100,
-      "mean": 3.390216999905533,
-      "median": 3.3449999973527156,
-      "p95": 3.8666849983201246,
-      "p99": 4.487162998157146,
-      "min": 2.890899999329122,
-      "max": 4.552799997327384
+      "mean": 3.388781000005565,
+      "median": 3.3369000000220694,
+      "p95": 3.889380000100573,
+      "p99": 4.864883000022929,
+      "min": 2.9484000001502864,
+      "max": 5.090899999913745
     },
     "server_encrypted_dot_ms": {
       "n": 100,
-      "mean": 10.126171999800135,
-      "median": 9.97204999839596,
-      "p95": 10.782499999550055,
-      "p99": 13.475638998424985,
-      "min": 9.45769999816548,
-      "max": 13.934900001913775
+      "mean": 10.493129999986195,
+      "median": 10.275750000005246,
+      "p95": 11.49102999994511,
+      "p99": 13.674211000031852,
+      "min": 9.953099999847836,
+      "max": 14.774200000147175
     },
     "client_decrypt_ms": {
       "n": 100,
-      "mean": 0.8545529998446,
-      "median": 0.8338499992532888,
-      "p95": 1.0387550013547298,
-      "p99": 1.185494999626826,
-      "min": 0.7403999989037402,
-      "max": 1.2047999989590608
+      "mean": 0.8993299999997362,
+      "median": 0.8745499999349704,
+      "p95": 1.041580000162412,
+      "p99": 1.2071369999443962,
+      "min": 0.8096999999906984,
+      "max": 1.2306000000990025
     },
     "end_to_end_ms": {
       "n": 100,
-      "mean": 14.37321100020199,
-      "median": 14.24570000017411,
-      "p95": 15.276814998833288,
-      "p99": 17.915373001196716,
-      "min": 13.494000002538087,
-      "max": 18.556200000602985
+      "mean": 14.78458200000432,
+      "median": 14.543399999979556,
+      "p95": 16.036015000054245,
+      "p99": 19.03721900001302,
+      "min": 13.892300000179603,
+      "max": 20.791400000007343
     },
-    "template_ciphertext_bytes": 330945,
-    "query_ciphertext_bytes": 331717,
-    "score_ciphertext_bytes": 235074,
-    "client_public_context_bytes": 35288386,
-    "decrypted_score_of_bench_query": 0.9426436529815705,
+    "template_ciphertext_bytes": 331608,
+    "query_ciphertext_bytes": 331094,
+    "score_ciphertext_bytes": 235047,
+    "client_public_context_bytes": 35289370,
+    "decrypted_score_of_bench_query": 0.9426434654931183,
     "template_encrypt_count": 1,
     "verify_count": 101,
     "count_scope": "本稳态基准内的增量（1 次注册 + 1 次预热 + repeats 次核验）"
