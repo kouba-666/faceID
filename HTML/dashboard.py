@@ -854,8 +854,15 @@ class Dashboard:
         return stats.get("mean") if isinstance(stats, dict) else None
 
     def _report_c(self) -> dict[str, Any]:
-        source = "faceid/member_c/evidence/demo_results.json"
-        raw = self._load_json(source)
+        # 优先使用真实 LFW 实测证据；缺失或损坏时回退到合成数据证据。
+        # 两份文件字段同构，区别只在 metadata.is_synthetic 与阈值来源。
+        lfw_source = "faceid/member_c/evidence/demo_results_lfw.json"
+        synthetic_source = "faceid/member_c/evidence/demo_results.json"
+        source = lfw_source
+        raw = self._load_json(lfw_source)
+        if not isinstance(raw, dict) or not isinstance(raw.get("aggregate_metrics"), dict):
+            source = synthetic_source
+            raw = self._load_json(source)
         if not isinstance(raw, dict):
             return self._unavailable_report("C", "c", "CKKS 密态相似度", source)
         meta = raw.get("metadata", {}) or {}
@@ -865,6 +872,10 @@ class Dashboard:
         impostor = scenarios.get("impostor_query", {}) or {}
         perf = raw.get("performance_steady_state", {}) or {}
         ckks = meta.get("ckks", {}) or {}
+        is_synthetic = bool(meta.get("is_synthetic", True))
+        selection = meta.get("threshold_selection", {}) or {}
+        summary = meta.get("dataset_summary", {}) or {}
+        caliber = raw.get("caliber_comparison", {}) or {}
         metrics = [
             {"label": "任务成功率", "value": aggregate.get("task_success_rate"), "format": "percent"},
             {"label": "FAR", "value": aggregate.get("far"), "format": "percent"},
@@ -875,14 +886,19 @@ class Dashboard:
         ]
         sections = [
             {
-                "title": "历史真实密态场景",
-                "caption": "当时使用 TenSEAL-CKKS；仅作归档，不代表当前浏览器请求的后端",
+                "title": "密态场景（本人 / 冒名各一次）",
+                "caption": (
+                    "真实 LFW 测试集上的一次本人查询与一次冒名查询"
+                    if not is_synthetic
+                    else "合成数据上的一次本人查询与一次冒名查询；仅作归档，不代表当前浏览器请求的后端"
+                ),
                 "rows": [
-                    {"label": "历史后端", "value": meta.get("backend"), "format": "text"},
+                    {"label": "后端", "value": meta.get("backend"), "format": "text"},
                     {"label": "本人样本明文分数", "value": genuine.get("plaintext_score"), "format": "decimal"},
                     {"label": "本人样本密文分数", "value": genuine.get("ciphertext_score"), "format": "decimal"},
                     {"label": "本人查询决策", "value": genuine.get("decision"), "format": "decision"},
                     {"label": "本人查询服务端耗时", "value": genuine.get("server_ms"), "format": "ms"},
+                    {"label": "冒名样本明文分数", "value": impostor.get("plaintext_score"), "format": "decimal"},
                     {"label": "冒名样本密文分数", "value": impostor.get("ciphertext_score"), "format": "decimal"},
                     {"label": "冒名查询决策", "value": impostor.get("decision"), "format": "decision"},
                 ],
@@ -901,6 +917,44 @@ class Dashboard:
                 ],
             },
         ]
+
+        if not is_synthetic and selection:
+            sections.append({
+                "title": "阈值来源与测试集规模",
+                "caption": "阈值只在验证集上选定，选定后冻结再用于测试集；冒名得分按 1:1 口径",
+                "rows": [
+                    {"label": "冻结阈值", "value": selection.get("selected_threshold"), "format": "decimal"},
+                    {"label": "选阈值准则", "value": selection.get("criterion"), "format": "text"},
+                    {"label": "验证集 FAR", "value": selection.get("val_far"), "format": "percent"},
+                    {"label": "验证集 FRR", "value": selection.get("val_frr"), "format": "percent"},
+                    {"label": "验证集 AUC", "value": selection.get("val_auc"), "format": "decimal"},
+                    {"label": "测试集身份数", "value": summary.get("n_identities"), "format": "integer"},
+                    {"label": "测试集本人探针", "value": summary.get("n_genuine_probes"), "format": "integer"},
+                    {"label": "测试集冒名探针", "value": summary.get("n_intruder_probes"), "format": "integer"},
+                    {"label": "特征维度", "value": summary.get("embedding_dim"), "format": "integer"},
+                ],
+            })
+
+        c_caliber = caliber.get("c_1to1_genuine", {}) or {}
+        a_caliber = caliber.get("a_baseline_1toN_top1_genuine", {}) or {}
+        if c_caliber and a_caliber:
+            sections.append({
+                "title": "1:1 与 1:N 口径对照",
+                "caption": (
+                    "C 是 1:1 核验（只与声明身份的密文模板比一次）；成员 A 报告里的原方案真人分数取 "
+                    "1:N 检索的 top-1。1:N 取最大会系统性抬高真人分数，因此选出更高阈值、得到更低 FAR。"
+                    "两者是口径差异，不是实现差异。"
+                ),
+                "rows": [
+                    {"label": "C（1:1）阈值", "value": c_caliber.get("threshold"), "format": "decimal"},
+                    {"label": "C（1:1）测试集 FAR", "value": c_caliber.get("test_far"), "format": "percent"},
+                    {"label": "C（1:1）测试集 FRR", "value": c_caliber.get("test_frr"), "format": "percent"},
+                    {"label": "原方案（1:N top-1）阈值", "value": a_caliber.get("threshold"), "format": "decimal"},
+                    {"label": "原方案（1:N top-1）测试集 FAR", "value": a_caliber.get("test_far"), "format": "percent"},
+                    {"label": "原方案（1:N top-1）测试集 FRR", "value": a_caliber.get("test_frr"), "format": "percent"},
+                ],
+            })
+
         return _deep_safe({
             "id": "c",
             "member": "C",
@@ -908,16 +962,18 @@ class Dashboard:
             "subtitle": "密码计算层 · 独立方案 C",
             "available": True,
             "dataset": meta.get("dataset", "synthetic-demo-embeddings"),
-            "dataset_badge": "合成向量 · TenSEAL-CKKS",
-            "is_synthetic": bool(meta.get("is_synthetic", True)),
+            "dataset_badge": (
+                "合成向量 · TenSEAL-CKKS" if is_synthetic else "LFW 公开照片 · ArcFace · TenSEAL-CKKS"
+            ),
+            "is_synthetic": is_synthetic,
             "warning": str(meta.get("warning", "合成演示摘要")),
-            "tag": "真实 CKKS 历史证据",
+            "tag": "合成流程证据" if is_synthetic else "真实 CKKS 实测证据",
             "metrics": metrics,
             "sections": sections,
             "checks": self._checks(raw.get("checks")),
             "all_passed": bool(raw.get("all_passed", False)),
             "source": source,
-            "note": "当前网页的实时密态比对会单独声明实际后端；若 TenSEAL 不可用将明确标注为未加密模拟。",
+            "note": "当前网页的实时密态比对使用合成演示向量，会单独声明实际后端；若 TenSEAL 不可用将明确标注为未加密模拟。",
         })
 
     def reports(self) -> dict[str, Any]:

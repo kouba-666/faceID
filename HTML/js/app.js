@@ -8,6 +8,13 @@
     evaluation: '综合评测', reports: '实验报告'
   };
   var VIEW_ORDER = ['overview', 'photo', 'baseline', 'scheme-a', 'scheme-b', 'scheme-c', 'evaluation', 'reports'];
+  // 顶栏环境标签按视图说明当前数据口径，避免与页内证据标注自相矛盾。
+  // 实时操作页用内置合成演示向量；实验报告页逐份展示已归档证据（含真实 LFW 实测）。
+  var ENV_PILL_TEXT = {
+    photo: '真实照片 · 本机内存处理',
+    reports: '证据归档 · 逐份标注口径'
+  };
+  var ENV_PILL_DEFAULT = '合成数据演练';
   var CONDITION_LABELS = { normal: '正常质量', low_quality: '低质量', intruder: '未注册冒名样本', gray_zone: '灰区样本' };
   var ROUTE_LABELS = {
     face: '刷脸 1:1 核验', card_or_manual: '刷卡 / 人工替代通道', manual_review: '灰区人工复核',
@@ -228,6 +235,8 @@
       section.classList.toggle('is-active', active);
     });
     el.pageCrumb.textContent = VIEW_TITLES[view];
+    var envPill = document.getElementById('env-pill-text');
+    if (envPill) envPill.textContent = ENV_PILL_TEXT[view] || ENV_PILL_DEFAULT;
     document.title = VIEW_TITLES[view] + ' · FaceID 校园人脸识别门禁';
     closeSidebar();
     if (state.faceMesh) state.faceMesh.setActive(view === 'overview');
